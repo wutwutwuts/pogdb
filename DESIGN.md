@@ -1,6 +1,6 @@
 # pogdb — Architecture & Design (v0.2)
 
-> **Postgres On the Go** — runtime เดียว (Rust standalone binary) ที่ฝัง **PGlite WASM** ไว้ในตัว
+> runtime เดียว (Rust standalone binary) ที่ฝัง **PGlite WASM** ไว้ในตัว
 > แต่ละโปรเจกต์มี **Workspace** ของตัวเอง, ต่อได้ด้วย Postgres wire protocol จาก Prisma/ORM,
 > มี **WebUI** และ **LAN discovery** ในตัว — ไม่ต้อง Docker, ไม่ต้องNode, ไม่ต้อง spin up Postgres ทุกครั้ง
 
