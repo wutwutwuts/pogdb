@@ -18,6 +18,10 @@ use tokio::net::TcpListener;
 const SSL_REQUEST_CODE: u32 = 80_877_103;
 const CANCEL_REQUEST_CODE: u32 = 80_877_102;
 const PROTOCOL_V3: u32 = 196_608;
+/// Max time a client may sit silently while holding the exclusive backend lease
+/// (open transaction or unfinished Flush extended query). Prevents one stalled
+/// client from deadlocking the entire single-backend gateway.
+const LEASE_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Bind `addr` and serve Postgres wire clients until Ctrl-C.
 pub async fn serve(
@@ -145,7 +149,23 @@ pub async fn handle_client(
     let mut batch: Vec<u8> = Vec::new();
     let mut hdr = [0u8; 5];
     loop {
-        if stream.read_exact(&mut hdr).await.is_err() {
+        let read_hdr = if client.holds_lease() {
+            match tokio::time::timeout(LEASE_IDLE_TIMEOUT, stream.read_exact(&mut hdr)).await {
+                Ok(res) => res,
+                Err(_) => {
+                    let msg = error_and_ready(
+                        "25P03",
+                        "terminating connection due to idle-in-transaction timeout",
+                    );
+                    let _ = stream.write_all(&msg).await;
+                    let _ = stream.shutdown().await;
+                    return Ok(());
+                }
+            }
+        } else {
+            stream.read_exact(&mut hdr).await
+        };
+        if read_hdr.is_err() {
             return Ok(());
         }
         let tag = hdr[0];
@@ -162,6 +182,24 @@ pub async fn handle_client(
             stream.read_exact(&mut payload).await?;
         }
 
+        // Guard against CREATE/DROP DATABASE on single-database PGlite so tools like
+        // `prisma migrate dev` fail fast with a clear SQLSTATE instead of hanging or
+        // running shadow-DB migrations against the active database.
+        if tag == b'Q'
+            && batch.is_empty()
+            && !client.holds_lease()
+            && let Some(stmt) = unsupported_db_ddl(&payload)
+        {
+            let msg = error_and_ready(
+                "0A000",
+                &format!(
+                    "{stmt} is not supported in pogdb single-database mode; use a separate workspace or `prisma db push`"
+                ),
+            );
+            stream.write_all(&msg).await?;
+            continue;
+        }
+
         batch.push(tag);
         batch.extend_from_slice(&hdr[1..5]);
         batch.extend_from_slice(&payload);
@@ -175,6 +213,49 @@ pub async fn handle_client(
         if !resp.is_empty() {
             stream.write_all(&resp).await?;
         }
+    }
+}
+
+fn error_and_ready(code: &str, message: &str) -> Vec<u8> {
+    let mut body = Vec::new();
+    body.extend_from_slice(b"SERROR\0V");
+    body.extend_from_slice(b"ERROR\0C");
+    body.extend_from_slice(code.as_bytes());
+    body.push(0);
+    body.push(b'M');
+    body.extend_from_slice(message.as_bytes());
+    body.extend_from_slice(b"\0\0");
+
+    let mut out = Vec::with_capacity(5 + body.len() + 6);
+    out.push(b'E');
+    out.extend_from_slice(&((4 + body.len()) as u32).to_be_bytes());
+    out.extend_from_slice(&body);
+    out.extend_from_slice(b"Z\0\0\0\x05I");
+    out
+}
+
+fn unsupported_db_ddl(payload: &[u8]) -> Option<&'static str> {
+    let raw = payload.split(|b| *b == 0).next()?;
+    let mut s = std::str::from_utf8(raw).ok()?.trim_start();
+    // Skip leading line/block comments.
+    loop {
+        if let Some(rest) = s.strip_prefix("--") {
+            s = rest.split_once('\n').map_or("", |(_, after)| after).trim_start();
+        } else if let Some(rest) = s.strip_prefix("/*") {
+            s = rest.split_once("*/").map_or("", |(_, after)| after).trim_start();
+        } else {
+            break;
+        }
+    }
+    let mut words = s.split_whitespace();
+    let first = words.next()?;
+    let second = words.next()?;
+    if first.eq_ignore_ascii_case("CREATE") && second.eq_ignore_ascii_case("DATABASE") {
+        Some("CREATE DATABASE")
+    } else if first.eq_ignore_ascii_case("DROP") && second.eq_ignore_ascii_case("DATABASE") {
+        Some("DROP DATABASE")
+    } else {
+        None
     }
 }
 
@@ -230,5 +311,27 @@ mod tests {
         let resp = build_startup_response();
         assert_eq!(resp[0], b'R');
         assert_eq!(&resp[resp.len() - 6..], b"Z\0\0\0\x05I");
+    }
+
+    #[test]
+    fn detects_unsupported_database_ddl() {
+        assert_eq!(
+            unsupported_db_ddl(b"CREATE DATABASE \"shadow\"\0"),
+            Some("CREATE DATABASE")
+        );
+        assert_eq!(
+            unsupported_db_ddl(b"/* c */ drop database if exists shadow;\0"),
+            Some("DROP DATABASE")
+        );
+        assert_eq!(unsupported_db_ddl(b"SELECT 1\0"), None);
+        assert_eq!(unsupported_db_ddl(b"CREATE TABLE foo(id int)\0"), None);
+    }
+
+    #[test]
+    fn error_and_ready_has_sqlstate_and_idle() {
+        let msg = error_and_ready("0A000", "nope");
+        assert_eq!(msg[0], b'E');
+        assert!(msg.windows(6).any(|w| w == b"C0A000"));
+        assert_eq!(&msg[msg.len() - 6..], b"Z\0\0\0\x05I");
     }
 }

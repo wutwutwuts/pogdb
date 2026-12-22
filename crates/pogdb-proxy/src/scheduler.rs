@@ -121,6 +121,9 @@ const SYNC: &[u8] = b"S\0\0\0\x04";
 const IDLE: &[u8] = b"Z\0\0\0\x05I";
 
 impl Client {
+    pub fn holds_lease(&self) -> bool {
+        self.lease.is_some()
+    }
     fn state(&self, state: &'static str) {
         if let Some(entry) = self.gateway.entries.lock().unwrap().get_mut(&self.id) {
             entry.state = state;
