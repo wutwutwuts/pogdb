@@ -30,6 +30,8 @@ use tokio_rustls::{
 };
 
 const SERVICE: &str = "_pogdb._tcp.local.";
+const DEFAULT_BEACON_PORT: u16 = 53535;
+const BEACON_MAGIC: &str = "pogdb-beacon-v1";
 type Session = Arc<pogdb_proxy::Gateway>;
 
 fn valid(label: &str) -> bool {
@@ -81,32 +83,73 @@ impl Drop for Mdns {
     }
 }
 pub async fn discover() -> Result<Value> {
+    discover_with_port(DEFAULT_BEACON_PORT).await
+}
+
+pub async fn discover_with_port(beacon_port: u16) -> Result<Value> {
     let daemon = Mdns(ServiceDaemon::new()?, None);
     let rx = daemon.0.browse(SERVICE)?;
+    let beacon = tokio::net::UdpSocket::bind(("0.0.0.0", beacon_port))
+        .await
+        .ok();
     let mut found = std::collections::BTreeMap::new();
+    let mut buf = [0u8; 1024];
     let end = tokio::time::Instant::now() + Duration::from_secs(3);
-    while let Ok(Ok(event)) = tokio::time::timeout_at(end, rx.recv_async()).await {
-        match event {
-            ServiceEvent::ServiceResolved(info) => {
-                let Some(label) = info.host.strip_suffix(".local.") else {
-                    continue;
-                };
-                if !valid(label) {
-                    continue;
+    loop {
+        if tokio::time::Instant::now() >= end {
+            break;
+        }
+        tokio::select! {
+            _ = tokio::time::sleep_until(end) => break,
+            ev = rx.recv_async() => match ev {
+                Ok(ServiceEvent::ServiceResolved(info)) => {
+                    let Some(label) = info.host.strip_suffix(".local.") else {
+                        continue;
+                    };
+                    if !valid(label) {
+                        continue;
+                    }
+                    let Some(ip) = info
+                        .get_addresses_v4()
+                        .into_iter()
+                        .find(|ip| ip.is_private())
+                    else {
+                        continue;
+                    };
+                    let host = format!("{label}.local");
+                    found.insert(
+                        host.clone(),
+                        json!({"host":host,"ip":ip,"port":info.port,"studio":info.get_property_val_str("studio").and_then(|s|s.parse::<u16>().ok()),"source":"mdns"}),
+                    );
                 }
-                let Some(ip) = info
-                    .get_addresses_v4()
-                    .into_iter()
-                    .find(|ip| ip.is_private())
-                else {
-                    continue;
-                };
-                found.insert(info.fullname.clone(),json!({"host":format!("{label}.local"),"ip":ip,"port":info.port,"studio":info.get_property_val_str("studio").and_then(|s|s.parse::<u16>().ok())}));
+                Ok(ServiceEvent::ServiceRemoved(_, name)) => {
+                    if let Some(label) = name.split('.').next() {
+                        found.remove(&format!("{label}.local"));
+                    }
+                }
+                Err(_) => break,
+                _ => {}
+            },
+            pkt = async {
+                match &beacon {
+                    Some(sock) => sock.recv_from(&mut buf).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                if let Ok((n, _)) = pkt
+                    && let Ok(v) = serde_json::from_slice::<Value>(&buf[..n])
+                    && v["magic"].as_str() == Some(BEACON_MAGIC)
+                    && let Some(label) = v["label"].as_str()
+                    && valid(label)
+                    && let Some(ip) = v["ip"].as_str().and_then(|s| s.parse::<Ipv4Addr>().ok())
+                    && ip.is_private()
+                {
+                    let host = format!("{label}.local");
+                    found.entry(host.clone()).or_insert_with(|| {
+                        json!({"host":host,"ip":ip,"port":v["pg"].as_u64().unwrap_or(6767),"studio":v["ui"].as_u64(),"source":"beacon"})
+                    });
+                }
             }
-            ServiceEvent::ServiceRemoved(_, name) => {
-                found.remove(&name);
-            }
-            _ => {}
         }
     }
     Ok(json!(found.into_values().collect::<Vec<_>>()))
@@ -285,13 +328,14 @@ impl Manager {
             let certificate = cert.cert.pem();
             let fingerprint = format!("{:x}", Sha256::digest(cert.cert.der()));
             let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
+            // This crate intentionally enables only rustls's `ring` provider.
+            #[allow(deprecated)]
+            let provider = tokio_rustls::rustls::crypto::ring::default_provider();
             let tls = TlsAcceptor::from(Arc::new(
-                ServerConfig::builder_with_provider(Arc::new(
-                    tokio_rustls::rustls::crypto::ring::default_provider(),
-                ))
-                .with_safe_default_protocol_versions()?
-                .with_no_client_auth()
-                .with_single_cert(vec![cert.cert.der().clone()], key.into())?,
+                ServerConfig::builder_with_provider(Arc::new(provider))
+                    .with_safe_default_protocol_versions()?
+                    .with_no_client_auth()
+                    .with_single_cert(vec![cert.cert.der().clone()], key.into())?,
             ));
             (Some(tls), Some(certificate), Some(fingerprint))
         } else {
@@ -342,6 +386,28 @@ impl Manager {
         let user = username.clone();
         let pass = password.clone();
         let error = self.error.clone();
+        let broadcast_fallback = self.config.lan.broadcast_fallback;
+        let beacon_port = self.config.lan.port;
+        let beacon_payload = json!({
+            "magic": BEACON_MAGIC,
+            "label": name,
+            "ip": ip,
+            "pg": pg_port,
+            "ui": ui_port,
+            "tls": require_tls,
+        })
+        .to_string();
+        let beacon_sock = if broadcast_fallback {
+            tokio::net::UdpSocket::bind((ip, 0))
+                .await
+                .ok()
+                .and_then(|s| {
+                    s.set_broadcast(true).ok()?;
+                    Some(s)
+                })
+        } else {
+            None
+        };
         error.lock().unwrap().clear();
         let task = tokio::spawn(async move {
             let _daemon = daemon;
@@ -349,7 +415,14 @@ impl Manager {
             let mut timer = tokio::time::interval(Duration::from_secs(3));
             let reason = loop {
                 tokio::select! {
-                    _=timer.tick()=>if !addresses().contains(&ip){break "Network changed. Select the new address to resume sharing."},
+                    _=timer.tick()=>{
+                        if !addresses().contains(&ip){
+                            break "Network changed. Select the new address to resume sharing.";
+                        }
+                        if let Some(sock) = &beacon_sock {
+                            let _ = sock.send_to(beacon_payload.as_bytes(), (Ipv4Addr::BROADCAST, beacon_port)).await;
+                        }
+                    },
                     event=events.recv_async()=>match event{
                         Ok(DaemonEvent::NameChange(_))=>break "Name already taken. Choose another hostname.",
                         Err(_)|Ok(DaemonEvent::Error(_))=>break "mDNS stopped. Check the selected network.",

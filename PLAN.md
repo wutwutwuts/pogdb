@@ -1,7 +1,7 @@
 # PLAN — แผนงานก่อน/หลังติดตั้ง Rust
 
 > เอกสารคู่กับ [DESIGN.md](DESIGN.md) (§17 Roadmap, §19 Open Questions)
-> อัปเดตล่าสุด: 20 ธ.ค. 2026 — **ยังไม่มีการติดตั้ง Rust และยังไม่มีการเขียนโค้ด**
+> อัปเดตล่าสุด: 22 ธ.ค. 2026 — Rust runtime, Wire Gateway (`6767`), embedded Studio (`58008`), LAN mDNS + UDP beacon, และ `pogdb-workspace` พร้อมใช้งานแล้ว (cross-platform CI/installer ยังรอทำ)
 
 ## 1. สถานะเครื่องตอนนี้ (ตรวจแล้ว)
 

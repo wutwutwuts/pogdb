@@ -4,6 +4,8 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use pogdb_core::{Config, PogdbPaths};
 
+mod commands;
+
 #[derive(Debug, Parser)]
 #[command(
     name = "pogdb",
@@ -207,25 +209,38 @@ fn run(cli: Cli) -> Result<()> {
         Command::Config { command } => config(&paths, command),
 
         Command::Up { ephemeral, .. } => up(&paths, ephemeral),
-        Command::Down => not_implemented("down", "M1"),
-        Command::Status { .. } => not_implemented("status", "M1"),
-        Command::Create { .. } => not_implemented("create", "M1"),
-        Command::Ls => not_implemented("ls", "M1"),
-        Command::Url { .. } => not_implemented("url", "M1"),
-        Command::Run { .. } => not_implemented("run", "M1"),
-        Command::Sql { .. } => not_implemented("sql", "M1"),
-        Command::Shell { .. } => not_implemented("shell", "M1"),
+        Command::Down => {
+            println!("{}", dim("Stop the running pogdb window or press Ctrl+C in the terminal that started it."));
+            Ok(())
+        }
+        Command::Status { json } => commands::status(&paths, json),
+        Command::Create {
+            name,
+            from_snapshot,
+            from_branch,
+        } => commands::create(&paths, &name, from_snapshot.as_deref(), from_branch.as_deref()),
+        Command::Ls => commands::ls(&paths),
+        Command::Url {
+            name,
+            branch,
+            shadow,
+        } => commands::url(&paths, &name, branch.as_deref(), shadow),
+        Command::Run { name, command } => commands::run_with_env(&paths, name, &command),
+        Command::Sql { name, query, file } => commands::sql(&paths, &name, query, file),
+        Command::Shell { name } => commands::shell(&paths, &name),
         Command::Ui {
             name,
             host,
             port,
             no_open,
         } => ui(&paths, name, host, port, no_open),
-        Command::Snapshot { .. } => not_implemented("snapshot", "M2"),
-        Command::Restore { .. } => not_implemented("restore", "M2"),
-        Command::Branch { .. } => not_implemented("branch", "M2"),
-        Command::Reset { .. } => not_implemented("reset", "M2"),
-        Command::Rm { .. } => not_implemented("rm", "M1"),
+        Command::Snapshot { name, label } => commands::snapshot(&paths, &name, label.as_deref()),
+        Command::Restore { name, label } => commands::restore(&paths, &name, &label),
+        Command::Branch { name, branch, from } => {
+            commands::branch(&paths, &name, &branch, from.as_deref())
+        }
+        Command::Reset { name, hard } => commands::reset(&paths, &name, hard),
+        Command::Rm { name, force } => commands::rm(&paths, &name, force),
         Command::Lan { command } => lan(&paths, command),
         Command::Discover => {
             let peers = tokio::runtime::Runtime::new()?.block_on(pogdb_lan::discover())?;
@@ -247,9 +262,9 @@ fn run(cli: Cli) -> Result<()> {
             }
             Ok(())
         }
-        Command::Logs { .. } => not_implemented("logs", "M1"),
-        Command::Link { .. } => not_implemented("link", "M1"),
-        Command::Upgrade => not_implemented("upgrade", "M4"),
+        Command::Logs { follow, .. } => commands::logs(&paths, follow),
+        Command::Link { name } => commands::link(name),
+        Command::Upgrade => bail!("Upgrade is managed by replacing the pogdb binary (current bundled PGlite: {})", pogdb_bundle::pglite_version()),
     }
 }
 
@@ -285,10 +300,6 @@ fn err_text(text: &str) -> String {
 
 fn print_kv(label: &str, value: &str) {
     println!("  {}  {value}", dim(&format!("{label:<10}")));
-}
-
-fn not_implemented(command: &str, milestone: &str) -> Result<()> {
-    bail!("`pogdb {command}` is not implemented yet (planned for {milestone}); see PLAN.md")
 }
 
 fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {

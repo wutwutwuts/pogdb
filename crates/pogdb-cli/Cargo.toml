@@ -19,6 +19,7 @@ pogdb-proxy.workspace = true
 pogdb-runtime.workspace = true
 pogdb-vfs.workspace = true
 pogdb-web.workspace = true
+pogdb-workspace.workspace = true
 tokio.workspace = true
 pogdb-lan = { path = "../pogdb-lan" }
 ureq.workspace = true

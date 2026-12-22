@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| **สถานะเอกสาร** | Draft v0.2 — ยังไม่เริ่มเขียนโค้ด (เครื่องยังไม่มี Rust — ดู [PLAN.md](PLAN.md)) |
+| **สถานะเอกสาร** | Implemented v0.3 — Rust + Wasmtime 52 + PGlite 0.5.17/PG 18.7, Gateway `6767`, Studio `58008`, LAN mDNS + UDP beacon (cross-platform release pipeline ยังรอทำ) |
 | **เปลี่ยนจาก v0.1** | ดู §1.2 |
 | **เอนจิน** | PGlite (PostgreSQL compiled to WASM) — ปรับประสิทธิภาพที่ชั้น host/VFS/ scheduler ภายนอก ไม่แก้ source Postgres |
 | **ของเดิม** | Node/TS + PGlite + `@electric-sql/pglite-socket` |

@@ -46,6 +46,7 @@ pogdb-proxy = { path = "crates/pogdb-proxy" }
 pogdb-runtime = { path = "crates/pogdb-runtime" }
 pogdb-vfs = { path = "crates/pogdb-vfs" }
 pogdb-web = { path = "crates/pogdb-web" }
+pogdb-workspace = { path = "crates/pogdb-workspace" }
 
 [profile.release]
 lto = "thin"

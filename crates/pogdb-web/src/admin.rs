@@ -18,36 +18,13 @@ impl std::fmt::Debug for Admin {
     }
 }
 fn label(v: &Value) -> Result<String> {
-    let s = v.as_str().unwrap_or("");
-    ensure!(
-        (1..=48).contains(&s.len())
-            && s.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'),
-        "Use 1–48 lowercase letters, digits, underscores or hyphens"
-    );
-    Ok(s.to_owned())
+    pogdb_workspace::validate_label(v.as_str().unwrap_or(""))
 }
 fn list(root: &Path) -> Result<Vec<String>> {
-    let mut items = vec![];
-    if root.try_exists()? {
-        for entry in fs::read_dir(root)? {
-            let e = entry?;
-            if e.file_type()?.is_dir() && e.path().join("cluster.zst").is_file() {
-                items.push(e.file_name().to_string_lossy().into_owned());
-            }
-        }
-    }
-    items.sort();
-    Ok(items)
+    pogdb_workspace::list_clusters(root)
 }
 fn copy(src: &Path, dst: &Path) -> Result<()> {
-    fs::create_dir_all(dst.parent().unwrap())?;
-    fs::create_dir(dst).context("Name already exists or cannot create directory")?;
-    let tmp = dst.join("cluster.tmp");
-    fs::copy(src.join("cluster.zst"), &tmp)?;
-    fs::File::options().write(true).open(&tmp)?.sync_all()?;
-    fs::rename(tmp, dst.join("cluster.zst"))?;
-    Ok(())
+    pogdb_workspace::copy_cluster(src, dst)
 }
 impl Admin {
     pub fn new(gateway: Arc<pogdb_proxy::Gateway>, ephemeral: bool, boot: Boot) -> Self {
@@ -133,16 +110,37 @@ impl Admin {
                 }
                 ensure!(target.join("cluster.zst").is_file(), "Missing cluster file");
                 if restore {
-                    let now = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)?
-                        .as_millis();
-                    copy(&active, &snaps.join(format!("before-restore-{now}")))?;
+                    copy(
+                        &active,
+                        &snaps.join(pogdb_workspace::timestamp_label("before-restore")),
+                    )?;
                 }
                 self.gateway
                     .switch((self.boot)(&target, restore)?, restore)?;
                 self.revision += 1;
                 self.workspace = w;
                 self.branch = b;
+            }
+            "remove" => {
+                let target = name()?;
+                ensure!(
+                    target != self.workspace,
+                    "Switch away from `{target}` before deleting it"
+                );
+                pogdb_workspace::remove_workspace(paths, &target)?;
+            }
+            "reset" => {
+                ensure!(!sharing, "Stop LAN sharing before resetting the database");
+                let hard = body["hard"].as_bool().unwrap_or(false);
+                if !hard {
+                    copy(
+                        &active,
+                        &snaps.join(pogdb_workspace::timestamp_label("before-reset")),
+                    )?;
+                }
+                let fresh = (self.boot)(&active, false)?;
+                self.gateway.switch(fresh, true)?;
+                self.revision += 1;
             }
             _ => bail!("Unknown action"),
         }
