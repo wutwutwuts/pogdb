@@ -1,0 +1,13 @@
+[package]
+name = "pogdb-proxy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Postgres v3 wire-protocol gateway and session scheduler"
+
+[dependencies]
+anyhow.workspace = true
+pogdb-runtime.workspace = true
+tokio.workspace = true
+subtle = "2"
+serde_json.workspace = true

@@ -1,0 +1,6 @@
+[package]
+name = "pogdb-workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Workspace registry, lifecycle, snapshots, branches and virtual databases"

@@ -1,0 +1,12 @@
+[package]
+name = "pogdb-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Core types, paths and configuration for pogdb"
+
+[dependencies]
+directories.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true

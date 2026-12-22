@@ -1,0 +1,15 @@
+[package]
+name = "pogdb-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Wasmtime host runtime for PGlite WASM"
+
+[dependencies]
+anyhow.workspace = true
+pogdb-vfs.workspace = true
+wasmtime.workspace = true
+
+[dev-dependencies]
+pogdb-bundle.workspace = true
+pogdb-core.workspace = true

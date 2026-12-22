@@ -1,0 +1,423 @@
+//! Explicit, session-scoped sharing on one private IPv4 interface.
+use anyhow::{Context, Result, ensure};
+use axum::{
+    Router,
+    extract::Request,
+    http::StatusCode,
+    middleware::{self, Next},
+    response::IntoResponse,
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use mdns_sd::{DaemonEvent, IfKind, ServiceDaemon, ServiceEvent, ServiceInfo};
+use pogdb_core::{Config, PogdbPaths};
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    net::Ipv4Addr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use subtle::ConstantTimeEq;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+    task::{JoinHandle, JoinSet},
+};
+use tokio_rustls::{
+    TlsAcceptor,
+    rustls::{ServerConfig, pki_types::PrivatePkcs8KeyDer},
+};
+
+const SERVICE: &str = "_pogdb._tcp.local.";
+type Session = Arc<pogdb_proxy::Gateway>;
+
+fn valid(label: &str) -> bool {
+    (1..=63).contains(&label.len())
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+}
+fn default_name(host: &str) -> String {
+    let s = host
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .chars()
+        .take(57)
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>();
+    let s = s.trim_matches('-');
+    format!("{}-pogdb", if s.is_empty() { "pc" } else { s })
+}
+fn addresses() -> Vec<Ipv4Addr> {
+    let mut ips = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.ip() {
+            std::net::IpAddr::V4(ip) if ip.is_private() => Some(ip),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    ips.sort();
+    ips.dedup();
+    ips
+}
+struct Mdns(ServiceDaemon, Option<String>);
+impl Drop for Mdns {
+    fn drop(&mut self) {
+        if let Some(name) = self.1.take() {
+            let _ = self.0.unregister(&name);
+        }
+        let _ = self.0.shutdown();
+    }
+}
+pub async fn discover() -> Result<Value> {
+    let daemon = Mdns(ServiceDaemon::new()?, None);
+    let rx = daemon.0.browse(SERVICE)?;
+    let mut found = std::collections::BTreeMap::new();
+    let end = tokio::time::Instant::now() + Duration::from_secs(3);
+    while let Ok(Ok(event)) = tokio::time::timeout_at(end, rx.recv_async()).await {
+        match event {
+            ServiceEvent::ServiceResolved(info) => {
+                let Some(label) = info.host.strip_suffix(".local.") else {
+                    continue;
+                };
+                if !valid(label) {
+                    continue;
+                }
+                let Some(ip) = info
+                    .get_addresses_v4()
+                    .into_iter()
+                    .find(|ip| ip.is_private())
+                else {
+                    continue;
+                };
+                found.insert(info.fullname.clone(),json!({"host":format!("{label}.local"),"ip":ip,"port":info.port,"studio":info.get_property_val_str("studio").and_then(|s|s.parse::<u16>().ok())}));
+            }
+            ServiceEvent::ServiceRemoved(_, name) => {
+                found.remove(&name);
+            }
+            _ => {}
+        }
+    }
+    Ok(json!(found.into_values().collect::<Vec<_>>()))
+}
+
+struct Active {
+    task: JoinHandle<()>,
+    ip: Ipv4Addr,
+    require_tls: bool,
+    username: String,
+    password: String,
+    certificate: Option<String>,
+    fingerprint: Option<String>,
+}
+impl Drop for Active {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+pub struct Manager {
+    session: Session,
+    config: Config,
+    paths: PogdbPaths,
+    default: String,
+    active: Option<Active>,
+    error: Arc<Mutex<String>>,
+}
+impl std::fmt::Debug for Manager {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LAN manager")
+    }
+}
+impl Manager {
+    pub fn new(session: Session, config: Config, paths: PogdbPaths) -> Self {
+        let default = default_name(&hostname::get().unwrap_or_default().to_string_lossy());
+        Self {
+            session,
+            config,
+            paths,
+            default,
+            active: None,
+            error: Default::default(),
+        }
+    }
+    pub fn studio_client(&self) -> pogdb_proxy::Client {
+        self.session.connect("Loopback".into(), "Studio".into())
+    }
+    pub fn activity(&self) -> Value {
+        self.session.activity()
+    }
+    fn label(&self) -> &str {
+        if self.config.lan.mdns_name.is_empty() {
+            &self.default
+        } else {
+            &self.config.lan.mdns_name
+        }
+    }
+    pub fn status(&self, show: bool) -> Value {
+        let a = self.active.as_ref().filter(|a| !a.task.is_finished());
+        json!({"host":format!("{}.local",self.label()),"default":self.default,"enabled":a.is_some(),
+        "tls":a.map(|a|a.require_tls),"default_tls":self.config.lan.require_tls,
+        "user":a.map(|a|a.username.as_str()).unwrap_or("postgres"),
+        "ip":a.map(|a|a.ip),"addresses":addresses(),"pg":self.config.server.pg_port,"ui":self.config.server.ui_port,
+        "error":*self.error.lock().unwrap(),"fingerprint":a.and_then(|a|a.fingerprint.as_ref()),
+        "certificate":a.and_then(|a|a.certificate.as_ref()),"password":a.filter(|_|show).map(|a|&a.password)})
+    }
+    pub async fn change(&mut self, body: &Value, router: Router) -> Result<Value> {
+        if self.active.as_ref().is_some_and(|a| a.task.is_finished()) {
+            self.active = None;
+        }
+        match body["action"].as_str().unwrap_or("") {
+            "off" => {
+                if let Some(mut a) = self.active.take() {
+                    a.task.abort();
+                    let _ = (&mut a.task).await;
+                }
+                self.error.lock().unwrap().clear();
+            }
+            "rename" => {
+                ensure!(self.active.is_none(), "Turn off sharing before renaming");
+                let name = body["name"]
+                    .as_str()
+                    .context("Missing hostname")?
+                    .trim()
+                    .to_ascii_lowercase();
+                let name = name.strip_suffix(".local").unwrap_or(&name);
+                ensure!(
+                    name.is_empty() || valid(name),
+                    "Use one DNS label of 1–63 letters, digits or internal hyphens"
+                );
+                let path = self.paths.config_file();
+                let mut doc = if path.try_exists()? {
+                    std::fs::read_to_string(&path)?.parse::<toml_edit::DocumentMut>()?
+                } else {
+                    toml_edit::DocumentMut::new()
+                };
+                doc["lan"]["mdns_name"] = toml_edit::value(name);
+                let tmp = path.with_extension("toml.tmp");
+                std::fs::write(&tmp, doc.to_string())?;
+                std::fs::rename(tmp, path)?;
+                self.config.lan.mdns_name = name.into();
+            }
+            "on" => {
+                ensure!(self.active.is_none(), "Already sharing");
+                let ips = addresses();
+                let ip = match body["ip"].as_str() {
+                    Some(s) => s.parse()?,
+                    None if ips.len() == 1 => ips[0],
+                    _ => anyhow::bail!("Choose a private IPv4 address in Studio"),
+                };
+                ensure!(
+                    ips.contains(&ip),
+                    "Select an available private IPv4 address"
+                );
+                let require_tls = body["tls"]
+                    .as_bool()
+                    .unwrap_or(self.config.lan.require_tls);
+                let custom_password = match body["password"].as_str() {
+                    Some(s) if !s.is_empty() => {
+                        ensure!(
+                            s.len() <= 256 && !s.contains('\0'),
+                            "Password must be 1–256 characters with no null bytes"
+                        );
+                        Some(s.to_owned())
+                    }
+                    _ => None,
+                };
+                let username = match body["user"].as_str().map(str::trim) {
+                    Some(s) if !s.is_empty() => {
+                        ensure!(
+                            s.len() <= 63 && !s.contains('\0') && !s.contains(':'),
+                            "Username must be 1–63 characters with no ':' or null bytes"
+                        );
+                        s.to_owned()
+                    }
+                    _ => "postgres".to_owned(),
+                };
+                self.start(ip, require_tls, username, custom_password, router)
+                    .await?;
+            }
+            "credentials" => ensure!(self.active.is_some(), "Sharing is off"),
+            _ => anyhow::bail!("Invalid LAN action"),
+        }
+        Ok(self.status(body["action"] == "credentials"))
+    }
+
+    async fn start(
+        &mut self,
+        ip: Ipv4Addr,
+        require_tls: bool,
+        username: String,
+        custom_password: Option<String>,
+        router: Router,
+    ) -> Result<()> {
+        let name = self.label().to_owned();
+        ensure!(valid(&name), "Invalid hostname");
+        let host = format!("{name}.local");
+        let pg_port = self.config.server.pg_port;
+        let ui_port = self.config.server.ui_port;
+        let pg = TcpListener::bind((ip, pg_port))
+            .await
+            .context("Cannot bind LAN database port")?;
+        let web = TcpListener::bind((ip, ui_port))
+            .await
+            .context("Cannot bind LAN Studio port")?;
+        let password = match custom_password {
+            Some(p) => p,
+            None => {
+                let mut random = [0u8; 24];
+                getrandom::fill(&mut random).map_err(|e| anyhow::anyhow!("{e}"))?;
+                base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random)
+            }
+        };
+        let (tls, certificate, fingerprint) = if require_tls {
+            let cert = rcgen::generate_simple_self_signed(vec![host.clone(), ip.to_string()])?;
+            let certificate = cert.cert.pem();
+            let fingerprint = format!("{:x}", Sha256::digest(cert.cert.der()));
+            let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
+            let tls = TlsAcceptor::from(Arc::new(
+                ServerConfig::builder_with_provider(Arc::new(
+                    tokio_rustls::rustls::crypto::ring::default_provider(),
+                ))
+                .with_safe_default_protocol_versions()?
+                .with_no_client_auth()
+                .with_single_cert(vec![cert.cert.der().clone()], key.into())?,
+            ));
+            (Some(tls), Some(certificate), Some(fingerprint))
+        } else {
+            (None, None, None)
+        };
+        let auth = format!("Basic {}", STANDARD.encode(format!("{username}:{password}")));
+        let router = router.layer(middleware::from_fn(move |req: Request, next: Next| {
+            let auth = auth.clone();
+            async move {
+                if req
+                    .headers()
+                    .get("authorization")
+                    .is_some_and(|v| bool::from(v.as_bytes().ct_eq(auth.as_bytes())))
+                {
+                    return next.run(req).await;
+                }
+                (
+                    StatusCode::UNAUTHORIZED,
+                    [("www-authenticate", "Basic realm=\"pogdb\"")],
+                )
+                    .into_response()
+            }
+        }));
+        let mut daemon = Mdns(ServiceDaemon::new()?, None);
+        daemon.0.disable_interface(IfKind::All)?;
+        daemon.0.enable_interface(IfKind::Addr(ip.into()))?;
+        let events = daemon.0.monitor()?;
+        let props = [
+            ("studio", ui_port.to_string()),
+            (
+                "tls",
+                if require_tls { "required" } else { "disabled" }.into(),
+            ),
+        ];
+        let info = ServiceInfo::new(
+            SERVICE,
+            &name,
+            &format!("{host}."),
+            std::net::IpAddr::V4(ip),
+            pg_port,
+            &props[..],
+        )?;
+        let full_name = info.get_fullname().to_owned();
+        daemon.0.register(info)?;
+        daemon.1 = Some(full_name);
+
+        let session = self.session.clone();
+        let user = username.clone();
+        let pass = password.clone();
+        let error = self.error.clone();
+        error.lock().unwrap().clear();
+        let task = tokio::spawn(async move {
+            let _daemon = daemon;
+            let mut clients = JoinSet::new();
+            let mut timer = tokio::time::interval(Duration::from_secs(3));
+            let reason = loop {
+                tokio::select! {
+                    _=timer.tick()=>if !addresses().contains(&ip){break "Network changed. Select the new address to resume sharing."},
+                    event=events.recv_async()=>match event{
+                        Ok(DaemonEvent::NameChange(_))=>break "Name already taken. Choose another hostname.",
+                        Err(_)|Ok(DaemonEvent::Error(_))=>break "mDNS stopped. Check the selected network.",
+                        _=>{}
+                    },
+                    Some(_)=clients.join_next(),if !clients.is_empty()=>{},
+                    result=pg.accept(),if clients.len()<32=>{
+                        let Ok((mut stream,peer))=result else{break "Database listener stopped"};
+                        if !matches!(peer.ip(),std::net::IpAddr::V4(v) if v.is_private()){continue;}
+                        let (tls,user,pass,session)=(tls.clone(),user.clone(),pass.clone(),session.clone());
+                        clients.spawn(async move{
+                            let mut hello=[0;8];
+                            if let Some(tls)=tls{
+                                tokio::time::timeout(Duration::from_secs(10),stream.read_exact(&mut hello)).await??;
+                                ensure!(hello==[0,0,0,8,4,210,22,47],"TLS required");
+                                stream.write_all(b"S").await?;
+                                let stream=tokio::time::timeout(Duration::from_secs(10),tls.accept(stream)).await??;
+                                pogdb_proxy::handle_client(stream,session,Some((&user,&pass)),peer).await
+                            }else{
+                                let n=tokio::time::timeout(Duration::from_secs(10),stream.peek(&mut hello)).await??;
+                                if n==8 && hello==[0,0,0,8,4,210,22,47]{
+                                    stream.read_exact(&mut hello).await?;
+                                    stream.write_all(b"N").await?;
+                                }
+                                pogdb_proxy::handle_client(stream,session,Some((&user,&pass)),peer).await
+                            }
+                        });
+                    },
+                    result=web.accept(),if clients.len()<32=>{
+                        let Ok((stream,peer))=result else{break "Studio listener stopped"};
+                        if !matches!(peer.ip(),std::net::IpAddr::V4(v) if v.is_private()){continue;}
+                        let (tls,app)=(tls.clone(),router.clone());
+                        clients.spawn(async move{
+                            let svc=hyper_util::service::TowerToHyperService::new(app);
+                            if let Some(tls)=tls{
+                                let stream=tokio::time::timeout(Duration::from_secs(10),tls.accept(stream)).await??;
+                                hyper::server::conn::http1::Builder::new().serve_connection(
+                                    hyper_util::rt::TokioIo::new(stream),svc).await?;
+                            }else{
+                                hyper::server::conn::http1::Builder::new().serve_connection(
+                                    hyper_util::rt::TokioIo::new(stream),svc).await?;
+                            }
+                            Ok(())
+                        });
+                    }
+                }
+            };
+            *error.lock().unwrap() = reason.into();
+        });
+        self.active = Some(Active {
+            task,
+            ip,
+            require_tls,
+            username,
+            password,
+            certificate,
+            fingerprint,
+        });
+        Ok(())
+    }
+}
+
+#[test]
+fn dns_names() {
+    assert_eq!(default_name("A14"), "a14-pogdb");
+    assert_eq!(default_name("Office PC.example"), "office-pc-pogdb");
+    assert!(valid(&default_name(&"a".repeat(90))));
+    for bad in ["", "-bad", "a.b", "a/", "a-", "a b"] {
+        assert!(!valid(bad));
+    }
+}

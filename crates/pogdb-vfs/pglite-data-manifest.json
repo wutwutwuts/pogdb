@@ -1,0 +1,3500 @@
+{
+  "files": [
+    {
+      "filename": "/home/postgres/.pgpass",
+      "start": 0,
+      "end": 204
+    },
+    {
+      "filename": "/pglite/bin/initdb",
+      "start": 204,
+      "end": 223
+    },
+    {
+      "filename": "/pglite/bin/pg_dump",
+      "start": 223,
+      "end": 242
+    },
+    {
+      "filename": "/pglite/bin/postgres",
+      "start": 242,
+      "end": 261
+    },
+    {
+      "filename": "/pglite/icu/LICENSE",
+      "start": 261,
+      "end": 26748
+    },
+    {
+      "filename": "/pglite/icu/icudt76l/coll/root.res",
+      "start": 26748,
+      "end": 365756
+    },
+    {
+      "filename": "/pglite/icu/icudt76l/coll/ucadata.icu",
+      "start": 365756,
+      "end": 943260
+    },
+    {
+      "filename": "/pglite/lib/postgresql/cyrillic_and_mic.so",
+      "start": 943260,
+      "end": 947850
+    },
+    {
+      "filename": "/pglite/lib/postgresql/dict_snowball.so",
+      "start": 947850,
+      "end": 1530311
+    },
+    {
+      "filename": "/pglite/lib/postgresql/euc2004_sjis2004.so",
+      "start": 1530311,
+      "end": 1532439
+    },
+    {
+      "filename": "/pglite/lib/postgresql/euc_cn_and_mic.so",
+      "start": 1532439,
+      "end": 1533462
+    },
+    {
+      "filename": "/pglite/lib/postgresql/euc_jp_and_sjis.so",
+      "start": 1533462,
+      "end": 1540934
+    },
+    {
+      "filename": "/pglite/lib/postgresql/euc_kr_and_mic.so",
+      "start": 1540934,
+      "end": 1541977
+    },
+    {
+      "filename": "/pglite/lib/postgresql/euc_tw_and_big5.so",
+      "start": 1541977,
+      "end": 1546629
+    },
+    {
+      "filename": "/pglite/lib/postgresql/latin2_and_win1250.so",
+      "start": 1546629,
+      "end": 1548128
+    },
+    {
+      "filename": "/pglite/lib/postgresql/latin_and_mic.so",
+      "start": 1548128,
+      "end": 1549237
+    },
+    {
+      "filename": "/pglite/lib/postgresql/libpqwalreceiver.so",
+      "start": 1549237,
+      "end": 1689424
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgoutput.so",
+      "start": 1689424,
+      "end": 1703648
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/config/install-sh",
+      "start": 1703648,
+      "end": 1717645
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/config/missing",
+      "start": 1717645,
+      "end": 1718993
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/src/Makefile.global",
+      "start": 1718993,
+      "end": 1757240
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/src/Makefile.port",
+      "start": 1757240,
+      "end": 1758432
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/src/Makefile.shlib",
+      "start": 1758432,
+      "end": 1773260
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/src/makefiles/pgxs.mk",
+      "start": 1773260,
+      "end": 1789407
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/src/nls-global.mk",
+      "start": 1789407,
+      "end": 1796471
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/src/test/isolation/isolationtester.js",
+      "start": 1796471,
+      "end": 1895015
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/src/test/isolation/pg_isolation_regress.js",
+      "start": 1895015,
+      "end": 1997344
+    },
+    {
+      "filename": "/pglite/lib/postgresql/pgxs/src/test/regress/pg_regress.js",
+      "start": 1997344,
+      "end": 2099096
+    },
+    {
+      "filename": "/pglite/lib/postgresql/plpgsql.so",
+      "start": 2099096,
+      "end": 2255727
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_big5.so",
+      "start": 2255727,
+      "end": 2370551
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_cyrillic.so",
+      "start": 2370551,
+      "end": 2376596
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_euc2004.so",
+      "start": 2376596,
+      "end": 2581604
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_euc_cn.so",
+      "start": 2581604,
+      "end": 2656860
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_euc_jp.so",
+      "start": 2656860,
+      "end": 2808164
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_euc_kr.so",
+      "start": 2808164,
+      "end": 2911096
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_euc_tw.so",
+      "start": 2911096,
+      "end": 3110728
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_gb18030.so",
+      "start": 3110728,
+      "end": 3373121
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_gbk.so",
+      "start": 3373121,
+      "end": 3519729
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_iso8859.so",
+      "start": 3519729,
+      "end": 3543205
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_iso8859_1.so",
+      "start": 3543205,
+      "end": 3544272
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_johab.so",
+      "start": 3544272,
+      "end": 3706052
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_sjis.so",
+      "start": 3706052,
+      "end": 3787788
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_sjis2004.so",
+      "start": 3787788,
+      "end": 3914496
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_uhc.so",
+      "start": 3914496,
+      "end": 4081844
+    },
+    {
+      "filename": "/pglite/lib/postgresql/utf8_and_win.so",
+      "start": 4081844,
+      "end": 4108281
+    },
+    {
+      "filename": "/pglite/locale-a",
+      "start": 4108281,
+      "end": 4108306
+    },
+    {
+      "filename": "/pglite/password",
+      "start": 4108306,
+      "end": 4108314
+    },
+    {
+      "filename": "/pglite/pgstdin",
+      "start": 4108314,
+      "end": 4108333
+    },
+    {
+      "filename": "/pglite/pgstdout",
+      "start": 4108333,
+      "end": 4108352
+    },
+    {
+      "filename": "/pglite/share/postgresql/errcodes.txt",
+      "start": 4108352,
+      "end": 4142191
+    },
+    {
+      "filename": "/pglite/share/postgresql/extension/plpgsql--1.0.sql",
+      "start": 4142191,
+      "end": 4142849
+    },
+    {
+      "filename": "/pglite/share/postgresql/extension/plpgsql.control",
+      "start": 4142849,
+      "end": 4143042
+    },
+    {
+      "filename": "/pglite/share/postgresql/information_schema.sql",
+      "start": 4143042,
+      "end": 4257039
+    },
+    {
+      "filename": "/pglite/share/postgresql/pg_hba.conf.sample",
+      "start": 4257039,
+      "end": 4262674
+    },
+    {
+      "filename": "/pglite/share/postgresql/pg_ident.conf.sample",
+      "start": 4262674,
+      "end": 4265355
+    },
+    {
+      "filename": "/pglite/share/postgresql/pg_service.conf.sample",
+      "start": 4265355,
+      "end": 4265959
+    },
+    {
+      "filename": "/pglite/share/postgresql/postgres.bki",
+      "start": 4265959,
+      "end": 5240010
+    },
+    {
+      "filename": "/pglite/share/postgresql/postgresql.conf.sample",
+      "start": 5240010,
+      "end": 5272662
+    },
+    {
+      "filename": "/pglite/share/postgresql/psqlrc.sample",
+      "start": 5272662,
+      "end": 5272940
+    },
+    {
+      "filename": "/pglite/share/postgresql/snowball_create.sql",
+      "start": 5272940,
+      "end": 5318650
+    },
+    {
+      "filename": "/pglite/share/postgresql/sql_features.txt",
+      "start": 5318650,
+      "end": 5354411
+    },
+    {
+      "filename": "/pglite/share/postgresql/system_constraints.sql",
+      "start": 5354411,
+      "end": 5363306
+    },
+    {
+      "filename": "/pglite/share/postgresql/system_functions.sql",
+      "start": 5363306,
+      "end": 5388185
+    },
+    {
+      "filename": "/pglite/share/postgresql/system_views.sql",
+      "start": 5388185,
+      "end": 5441549
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Abidjan",
+      "start": 5441549,
+      "end": 5441697
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Accra",
+      "start": 5441697,
+      "end": 5441845
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Addis_Ababa",
+      "start": 5441845,
+      "end": 5442110
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Algiers",
+      "start": 5442110,
+      "end": 5442845
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Asmara",
+      "start": 5442845,
+      "end": 5443110
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Asmera",
+      "start": 5443110,
+      "end": 5443375
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Bamako",
+      "start": 5443375,
+      "end": 5443523
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Bangui",
+      "start": 5443523,
+      "end": 5443758
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Banjul",
+      "start": 5443758,
+      "end": 5443906
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Bissau",
+      "start": 5443906,
+      "end": 5444100
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Blantyre",
+      "start": 5444100,
+      "end": 5444249
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Brazzaville",
+      "start": 5444249,
+      "end": 5444484
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Bujumbura",
+      "start": 5444484,
+      "end": 5444633
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Cairo",
+      "start": 5444633,
+      "end": 5447032
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Casablanca",
+      "start": 5447032,
+      "end": 5448246
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Ceuta",
+      "start": 5448246,
+      "end": 5450298
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Conakry",
+      "start": 5450298,
+      "end": 5450446
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Dakar",
+      "start": 5450446,
+      "end": 5450594
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Dar_es_Salaam",
+      "start": 5450594,
+      "end": 5450859
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Djibouti",
+      "start": 5450859,
+      "end": 5451124
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Douala",
+      "start": 5451124,
+      "end": 5451359
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/El_Aaiun",
+      "start": 5451359,
+      "end": 5452439
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Freetown",
+      "start": 5452439,
+      "end": 5452587
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Gaborone",
+      "start": 5452587,
+      "end": 5452736
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Harare",
+      "start": 5452736,
+      "end": 5452885
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Johannesburg",
+      "start": 5452885,
+      "end": 5453131
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Juba",
+      "start": 5453131,
+      "end": 5453810
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Kampala",
+      "start": 5453810,
+      "end": 5454075
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Khartoum",
+      "start": 5454075,
+      "end": 5454754
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Kigali",
+      "start": 5454754,
+      "end": 5454903
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Kinshasa",
+      "start": 5454903,
+      "end": 5455138
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Lagos",
+      "start": 5455138,
+      "end": 5455373
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Libreville",
+      "start": 5455373,
+      "end": 5455608
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Lome",
+      "start": 5455608,
+      "end": 5455756
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Luanda",
+      "start": 5455756,
+      "end": 5455991
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Lubumbashi",
+      "start": 5455991,
+      "end": 5456140
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Lusaka",
+      "start": 5456140,
+      "end": 5456289
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Malabo",
+      "start": 5456289,
+      "end": 5456524
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Maputo",
+      "start": 5456524,
+      "end": 5456673
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Maseru",
+      "start": 5456673,
+      "end": 5456919
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Mbabane",
+      "start": 5456919,
+      "end": 5457165
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Mogadishu",
+      "start": 5457165,
+      "end": 5457430
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Monrovia",
+      "start": 5457430,
+      "end": 5457638
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Nairobi",
+      "start": 5457638,
+      "end": 5457903
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Ndjamena",
+      "start": 5457903,
+      "end": 5458102
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Niamey",
+      "start": 5458102,
+      "end": 5458337
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Nouakchott",
+      "start": 5458337,
+      "end": 5458485
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Ouagadougou",
+      "start": 5458485,
+      "end": 5458633
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Porto-Novo",
+      "start": 5458633,
+      "end": 5458868
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Sao_Tome",
+      "start": 5458868,
+      "end": 5459122
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Timbuktu",
+      "start": 5459122,
+      "end": 5459270
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Tripoli",
+      "start": 5459270,
+      "end": 5459895
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Tunis",
+      "start": 5459895,
+      "end": 5460584
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Africa/Windhoek",
+      "start": 5460584,
+      "end": 5461539
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Adak",
+      "start": 5461539,
+      "end": 5463895
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Anchorage",
+      "start": 5463895,
+      "end": 5466266
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Anguilla",
+      "start": 5466266,
+      "end": 5466512
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Antigua",
+      "start": 5466512,
+      "end": 5466758
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Araguaina",
+      "start": 5466758,
+      "end": 5467642
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Buenos_Aires",
+      "start": 5467642,
+      "end": 5468718
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Catamarca",
+      "start": 5468718,
+      "end": 5469794
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/ComodRivadavia",
+      "start": 5469794,
+      "end": 5470870
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Cordoba",
+      "start": 5470870,
+      "end": 5471946
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Jujuy",
+      "start": 5471946,
+      "end": 5472994
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/La_Rioja",
+      "start": 5472994,
+      "end": 5474084
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Mendoza",
+      "start": 5474084,
+      "end": 5475160
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Rio_Gallegos",
+      "start": 5475160,
+      "end": 5476236
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Salta",
+      "start": 5476236,
+      "end": 5477284
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/San_Juan",
+      "start": 5477284,
+      "end": 5478374
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/San_Luis",
+      "start": 5478374,
+      "end": 5479476
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Tucuman",
+      "start": 5479476,
+      "end": 5480580
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Argentina/Ushuaia",
+      "start": 5480580,
+      "end": 5481656
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Aruba",
+      "start": 5481656,
+      "end": 5481902
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Asuncion",
+      "start": 5481902,
+      "end": 5483560
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Atikokan",
+      "start": 5483560,
+      "end": 5483742
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Atka",
+      "start": 5483742,
+      "end": 5486098
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Bahia",
+      "start": 5486098,
+      "end": 5487122
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Bahia_Banderas",
+      "start": 5487122,
+      "end": 5488222
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Barbados",
+      "start": 5488222,
+      "end": 5488658
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Belem",
+      "start": 5488658,
+      "end": 5489234
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Belize",
+      "start": 5489234,
+      "end": 5490848
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Blanc-Sablon",
+      "start": 5490848,
+      "end": 5491094
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Boa_Vista",
+      "start": 5491094,
+      "end": 5491726
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Bogota",
+      "start": 5491726,
+      "end": 5491972
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Boise",
+      "start": 5491972,
+      "end": 5494382
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Buenos_Aires",
+      "start": 5494382,
+      "end": 5495458
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Cambridge_Bay",
+      "start": 5495458,
+      "end": 5497712
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Campo_Grande",
+      "start": 5497712,
+      "end": 5499156
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Cancun",
+      "start": 5499156,
+      "end": 5500020
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Caracas",
+      "start": 5500020,
+      "end": 5500284
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Catamarca",
+      "start": 5500284,
+      "end": 5501360
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Cayenne",
+      "start": 5501360,
+      "end": 5501558
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Cayman",
+      "start": 5501558,
+      "end": 5501740
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Chicago",
+      "start": 5501740,
+      "end": 5505332
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Chihuahua",
+      "start": 5505332,
+      "end": 5506434
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Ciudad_Juarez",
+      "start": 5506434,
+      "end": 5507972
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Coral_Harbour",
+      "start": 5507972,
+      "end": 5508154
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Cordoba",
+      "start": 5508154,
+      "end": 5509230
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Costa_Rica",
+      "start": 5509230,
+      "end": 5509546
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Coyhaique",
+      "start": 5509546,
+      "end": 5511686
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Creston",
+      "start": 5511686,
+      "end": 5512046
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Cuiaba",
+      "start": 5512046,
+      "end": 5513462
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Curacao",
+      "start": 5513462,
+      "end": 5513708
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Danmarkshavn",
+      "start": 5513708,
+      "end": 5514406
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Dawson",
+      "start": 5514406,
+      "end": 5516020
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Dawson_Creek",
+      "start": 5516020,
+      "end": 5517070
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Denver",
+      "start": 5517070,
+      "end": 5519530
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Detroit",
+      "start": 5519530,
+      "end": 5521760
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Dominica",
+      "start": 5521760,
+      "end": 5522006
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Edmonton",
+      "start": 5522006,
+      "end": 5524036
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Eirunepe",
+      "start": 5524036,
+      "end": 5524692
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/El_Salvador",
+      "start": 5524692,
+      "end": 5524916
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Ensenada",
+      "start": 5524916,
+      "end": 5527822
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Fort_Nelson",
+      "start": 5527822,
+      "end": 5530062
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Fort_Wayne",
+      "start": 5530062,
+      "end": 5531744
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Fortaleza",
+      "start": 5531744,
+      "end": 5532460
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Glace_Bay",
+      "start": 5532460,
+      "end": 5534652
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Godthab",
+      "start": 5534652,
+      "end": 5536555
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Goose_Bay",
+      "start": 5536555,
+      "end": 5539765
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Grand_Turk",
+      "start": 5539765,
+      "end": 5541599
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Grenada",
+      "start": 5541599,
+      "end": 5541845
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Guadeloupe",
+      "start": 5541845,
+      "end": 5542091
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Guatemala",
+      "start": 5542091,
+      "end": 5542371
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Guayaquil",
+      "start": 5542371,
+      "end": 5542617
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Guyana",
+      "start": 5542617,
+      "end": 5542879
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Halifax",
+      "start": 5542879,
+      "end": 5546303
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Havana",
+      "start": 5546303,
+      "end": 5548691
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Hermosillo",
+      "start": 5548691,
+      "end": 5549079
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indiana/Indianapolis",
+      "start": 5549079,
+      "end": 5550761
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indiana/Knox",
+      "start": 5550761,
+      "end": 5553205
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indiana/Marengo",
+      "start": 5553205,
+      "end": 5554943
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indiana/Petersburg",
+      "start": 5554943,
+      "end": 5556863
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indiana/Tell_City",
+      "start": 5556863,
+      "end": 5558563
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indiana/Vevay",
+      "start": 5558563,
+      "end": 5559993
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indiana/Vincennes",
+      "start": 5559993,
+      "end": 5561703
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indiana/Winamac",
+      "start": 5561703,
+      "end": 5563497
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Indianapolis",
+      "start": 5563497,
+      "end": 5565179
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Inuvik",
+      "start": 5565179,
+      "end": 5566947
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Iqaluit",
+      "start": 5566947,
+      "end": 5569149
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Jamaica",
+      "start": 5569149,
+      "end": 5569631
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Jujuy",
+      "start": 5569631,
+      "end": 5570679
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Juneau",
+      "start": 5570679,
+      "end": 5573032
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Kentucky/Louisville",
+      "start": 5573032,
+      "end": 5575820
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Kentucky/Monticello",
+      "start": 5575820,
+      "end": 5578188
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Knox_IN",
+      "start": 5578188,
+      "end": 5580632
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Kralendijk",
+      "start": 5580632,
+      "end": 5580878
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/La_Paz",
+      "start": 5580878,
+      "end": 5581110
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Lima",
+      "start": 5581110,
+      "end": 5581516
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Los_Angeles",
+      "start": 5581516,
+      "end": 5584368
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Louisville",
+      "start": 5584368,
+      "end": 5587156
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Lower_Princes",
+      "start": 5587156,
+      "end": 5587402
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Maceio",
+      "start": 5587402,
+      "end": 5588146
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Managua",
+      "start": 5588146,
+      "end": 5588576
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Manaus",
+      "start": 5588576,
+      "end": 5589180
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Marigot",
+      "start": 5589180,
+      "end": 5589426
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Martinique",
+      "start": 5589426,
+      "end": 5589658
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Matamoros",
+      "start": 5589658,
+      "end": 5591076
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Mazatlan",
+      "start": 5591076,
+      "end": 5592136
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Mendoza",
+      "start": 5592136,
+      "end": 5593212
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Menominee",
+      "start": 5593212,
+      "end": 5595486
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Merida",
+      "start": 5595486,
+      "end": 5596490
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Metlakatla",
+      "start": 5596490,
+      "end": 5597913
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Mexico_City",
+      "start": 5597913,
+      "end": 5599135
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Miquelon",
+      "start": 5599135,
+      "end": 5600801
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Moncton",
+      "start": 5600801,
+      "end": 5603955
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Monterrey",
+      "start": 5603955,
+      "end": 5605069
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Montevideo",
+      "start": 5605069,
+      "end": 5606579
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Montreal",
+      "start": 5606579,
+      "end": 5610073
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Montserrat",
+      "start": 5610073,
+      "end": 5610319
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Nassau",
+      "start": 5610319,
+      "end": 5613813
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/New_York",
+      "start": 5613813,
+      "end": 5617365
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Nipigon",
+      "start": 5617365,
+      "end": 5620859
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Nome",
+      "start": 5620859,
+      "end": 5623226
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Noronha",
+      "start": 5623226,
+      "end": 5623942
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/North_Dakota/Beulah",
+      "start": 5623942,
+      "end": 5626338
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/North_Dakota/Center",
+      "start": 5626338,
+      "end": 5628734
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/North_Dakota/New_Salem",
+      "start": 5628734,
+      "end": 5631130
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Nuuk",
+      "start": 5631130,
+      "end": 5633033
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Ojinaga",
+      "start": 5633033,
+      "end": 5634557
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Panama",
+      "start": 5634557,
+      "end": 5634739
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Pangnirtung",
+      "start": 5634739,
+      "end": 5636941
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Paramaribo",
+      "start": 5636941,
+      "end": 5637203
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Phoenix",
+      "start": 5637203,
+      "end": 5637563
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Port-au-Prince",
+      "start": 5637563,
+      "end": 5638997
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Port_of_Spain",
+      "start": 5638997,
+      "end": 5639243
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Porto_Acre",
+      "start": 5639243,
+      "end": 5639871
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Porto_Velho",
+      "start": 5639871,
+      "end": 5640447
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Puerto_Rico",
+      "start": 5640447,
+      "end": 5640693
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Punta_Arenas",
+      "start": 5640693,
+      "end": 5642609
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Rainy_River",
+      "start": 5642609,
+      "end": 5645175
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Rankin_Inlet",
+      "start": 5645175,
+      "end": 5647241
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Recife",
+      "start": 5647241,
+      "end": 5647957
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Regina",
+      "start": 5647957,
+      "end": 5648937
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Resolute",
+      "start": 5648937,
+      "end": 5651003
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Rio_Branco",
+      "start": 5651003,
+      "end": 5651631
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Rosario",
+      "start": 5651631,
+      "end": 5652707
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Santa_Isabel",
+      "start": 5652707,
+      "end": 5655613
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Santarem",
+      "start": 5655613,
+      "end": 5656215
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Santiago",
+      "start": 5656215,
+      "end": 5658744
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Santo_Domingo",
+      "start": 5658744,
+      "end": 5659202
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Sao_Paulo",
+      "start": 5659202,
+      "end": 5660646
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Scoresbysund",
+      "start": 5660646,
+      "end": 5662595
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Shiprock",
+      "start": 5662595,
+      "end": 5665055
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Sitka",
+      "start": 5665055,
+      "end": 5667384
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/St_Barthelemy",
+      "start": 5667384,
+      "end": 5667630
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/St_Johns",
+      "start": 5667630,
+      "end": 5671285
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/St_Kitts",
+      "start": 5671285,
+      "end": 5671531
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/St_Lucia",
+      "start": 5671531,
+      "end": 5671777
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/St_Thomas",
+      "start": 5671777,
+      "end": 5672023
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/St_Vincent",
+      "start": 5672023,
+      "end": 5672269
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Swift_Current",
+      "start": 5672269,
+      "end": 5672829
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Tegucigalpa",
+      "start": 5672829,
+      "end": 5673081
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Thule",
+      "start": 5673081,
+      "end": 5674583
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Thunder_Bay",
+      "start": 5674583,
+      "end": 5678077
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Tijuana",
+      "start": 5678077,
+      "end": 5680983
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Toronto",
+      "start": 5680983,
+      "end": 5684477
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Tortola",
+      "start": 5684477,
+      "end": 5684723
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Vancouver",
+      "start": 5684723,
+      "end": 5687313
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Virgin",
+      "start": 5687313,
+      "end": 5687559
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Whitehorse",
+      "start": 5687559,
+      "end": 5689173
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Winnipeg",
+      "start": 5689173,
+      "end": 5691739
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Yakutat",
+      "start": 5691739,
+      "end": 5694044
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/America/Yellowknife",
+      "start": 5694044,
+      "end": 5696074
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Casey",
+      "start": 5696074,
+      "end": 5696511
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Davis",
+      "start": 5696511,
+      "end": 5696808
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/DumontDUrville",
+      "start": 5696808,
+      "end": 5696994
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Macquarie",
+      "start": 5696994,
+      "end": 5699254
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Mawson",
+      "start": 5699254,
+      "end": 5699453
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/McMurdo",
+      "start": 5699453,
+      "end": 5701890
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Palmer",
+      "start": 5701890,
+      "end": 5703308
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Rothera",
+      "start": 5703308,
+      "end": 5703472
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/South_Pole",
+      "start": 5703472,
+      "end": 5705909
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Syowa",
+      "start": 5705909,
+      "end": 5706074
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Troll",
+      "start": 5706074,
+      "end": 5707236
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Antarctica/Vostok",
+      "start": 5707236,
+      "end": 5707463
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Arctic/Longyearbyen",
+      "start": 5707463,
+      "end": 5709761
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Aden",
+      "start": 5709761,
+      "end": 5709926
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Almaty",
+      "start": 5709926,
+      "end": 5710923
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Amman",
+      "start": 5710923,
+      "end": 5712370
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Anadyr",
+      "start": 5712370,
+      "end": 5713558
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Aqtau",
+      "start": 5713558,
+      "end": 5714541
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Aqtobe",
+      "start": 5714541,
+      "end": 5715552
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Ashgabat",
+      "start": 5715552,
+      "end": 5716171
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Ashkhabad",
+      "start": 5716171,
+      "end": 5716790
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Atyrau",
+      "start": 5716790,
+      "end": 5717781
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Baghdad",
+      "start": 5717781,
+      "end": 5718764
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Bahrain",
+      "start": 5718764,
+      "end": 5718963
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Baku",
+      "start": 5718963,
+      "end": 5720190
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Bangkok",
+      "start": 5720190,
+      "end": 5720389
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Barnaul",
+      "start": 5720389,
+      "end": 5721610
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Beirut",
+      "start": 5721610,
+      "end": 5723764
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Bishkek",
+      "start": 5723764,
+      "end": 5724747
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Brunei",
+      "start": 5724747,
+      "end": 5725230
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Calcutta",
+      "start": 5725230,
+      "end": 5725515
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Chita",
+      "start": 5725515,
+      "end": 5726736
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Choibalsan",
+      "start": 5726736,
+      "end": 5727627
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Chongqing",
+      "start": 5727627,
+      "end": 5728188
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Chungking",
+      "start": 5728188,
+      "end": 5728749
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Colombo",
+      "start": 5728749,
+      "end": 5729121
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Dacca",
+      "start": 5729121,
+      "end": 5729458
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Damascus",
+      "start": 5729458,
+      "end": 5731345
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Dhaka",
+      "start": 5731345,
+      "end": 5731682
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Dili",
+      "start": 5731682,
+      "end": 5731953
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Dubai",
+      "start": 5731953,
+      "end": 5732118
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Dushanbe",
+      "start": 5732118,
+      "end": 5732709
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Famagusta",
+      "start": 5732709,
+      "end": 5734737
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Gaza",
+      "start": 5734737,
+      "end": 5738581
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Harbin",
+      "start": 5738581,
+      "end": 5739142
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Hebron",
+      "start": 5739142,
+      "end": 5743014
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Ho_Chi_Minh",
+      "start": 5743014,
+      "end": 5743365
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Hong_Kong",
+      "start": 5743365,
+      "end": 5744598
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Hovd",
+      "start": 5744598,
+      "end": 5745489
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Irkutsk",
+      "start": 5745489,
+      "end": 5746732
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Istanbul",
+      "start": 5746732,
+      "end": 5748679
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Jakarta",
+      "start": 5748679,
+      "end": 5749062
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Jayapura",
+      "start": 5749062,
+      "end": 5749283
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Jerusalem",
+      "start": 5749283,
+      "end": 5751671
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Kabul",
+      "start": 5751671,
+      "end": 5751879
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Kamchatka",
+      "start": 5751879,
+      "end": 5753045
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Karachi",
+      "start": 5753045,
+      "end": 5753424
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Kashgar",
+      "start": 5753424,
+      "end": 5753589
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Kathmandu",
+      "start": 5753589,
+      "end": 5753801
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Katmandu",
+      "start": 5753801,
+      "end": 5754013
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Khandyga",
+      "start": 5754013,
+      "end": 5755284
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Kolkata",
+      "start": 5755284,
+      "end": 5755569
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Krasnoyarsk",
+      "start": 5755569,
+      "end": 5756776
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Kuala_Lumpur",
+      "start": 5756776,
+      "end": 5757191
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Kuching",
+      "start": 5757191,
+      "end": 5757674
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Kuwait",
+      "start": 5757674,
+      "end": 5757839
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Macao",
+      "start": 5757839,
+      "end": 5759066
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Macau",
+      "start": 5759066,
+      "end": 5760293
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Magadan",
+      "start": 5760293,
+      "end": 5761515
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Makassar",
+      "start": 5761515,
+      "end": 5761769
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Manila",
+      "start": 5761769,
+      "end": 5762191
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Muscat",
+      "start": 5762191,
+      "end": 5762356
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Nicosia",
+      "start": 5762356,
+      "end": 5764358
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Novokuznetsk",
+      "start": 5764358,
+      "end": 5765523
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Novosibirsk",
+      "start": 5765523,
+      "end": 5766744
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Omsk",
+      "start": 5766744,
+      "end": 5767951
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Oral",
+      "start": 5767951,
+      "end": 5768956
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Phnom_Penh",
+      "start": 5768956,
+      "end": 5769155
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Pontianak",
+      "start": 5769155,
+      "end": 5769508
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Pyongyang",
+      "start": 5769508,
+      "end": 5769745
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Qatar",
+      "start": 5769745,
+      "end": 5769944
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Qostanay",
+      "start": 5769944,
+      "end": 5770983
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Qyzylorda",
+      "start": 5770983,
+      "end": 5772008
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Rangoon",
+      "start": 5772008,
+      "end": 5772276
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Riyadh",
+      "start": 5772276,
+      "end": 5772441
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Saigon",
+      "start": 5772441,
+      "end": 5772792
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Sakhalin",
+      "start": 5772792,
+      "end": 5773994
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Samarkand",
+      "start": 5773994,
+      "end": 5774571
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Seoul",
+      "start": 5774571,
+      "end": 5775188
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Shanghai",
+      "start": 5775188,
+      "end": 5775749
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Singapore",
+      "start": 5775749,
+      "end": 5776164
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Srednekolymsk",
+      "start": 5776164,
+      "end": 5777372
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Taipei",
+      "start": 5777372,
+      "end": 5778133
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Tashkent",
+      "start": 5778133,
+      "end": 5778724
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Tbilisi",
+      "start": 5778724,
+      "end": 5779759
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Tehran",
+      "start": 5779759,
+      "end": 5781021
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Tel_Aviv",
+      "start": 5781021,
+      "end": 5783409
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Thimbu",
+      "start": 5783409,
+      "end": 5783612
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Thimphu",
+      "start": 5783612,
+      "end": 5783815
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Tokyo",
+      "start": 5783815,
+      "end": 5784124
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Tomsk",
+      "start": 5784124,
+      "end": 5785345
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Ujung_Pandang",
+      "start": 5785345,
+      "end": 5785599
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Ulaanbaatar",
+      "start": 5785599,
+      "end": 5786490
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Ulan_Bator",
+      "start": 5786490,
+      "end": 5787381
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Urumqi",
+      "start": 5787381,
+      "end": 5787546
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Ust-Nera",
+      "start": 5787546,
+      "end": 5788798
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Vientiane",
+      "start": 5788798,
+      "end": 5788997
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Vladivostok",
+      "start": 5788997,
+      "end": 5790205
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Yakutsk",
+      "start": 5790205,
+      "end": 5791412
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Yangon",
+      "start": 5791412,
+      "end": 5791680
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Yekaterinburg",
+      "start": 5791680,
+      "end": 5792923
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Asia/Yerevan",
+      "start": 5792923,
+      "end": 5794074
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Azores",
+      "start": 5794074,
+      "end": 5797530
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Bermuda",
+      "start": 5797530,
+      "end": 5799926
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Canary",
+      "start": 5799926,
+      "end": 5801823
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Cape_Verde",
+      "start": 5801823,
+      "end": 5802093
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Faeroe",
+      "start": 5802093,
+      "end": 5803908
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Faroe",
+      "start": 5803908,
+      "end": 5805723
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Jan_Mayen",
+      "start": 5805723,
+      "end": 5808021
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Madeira",
+      "start": 5808021,
+      "end": 5811398
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Reykjavik",
+      "start": 5811398,
+      "end": 5811546
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/South_Georgia",
+      "start": 5811546,
+      "end": 5811710
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/St_Helena",
+      "start": 5811710,
+      "end": 5811858
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Atlantic/Stanley",
+      "start": 5811858,
+      "end": 5813072
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/ACT",
+      "start": 5813072,
+      "end": 5815262
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Adelaide",
+      "start": 5815262,
+      "end": 5817470
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Brisbane",
+      "start": 5817470,
+      "end": 5817889
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Broken_Hill",
+      "start": 5817889,
+      "end": 5820118
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Canberra",
+      "start": 5820118,
+      "end": 5822308
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Currie",
+      "start": 5822308,
+      "end": 5824666
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Darwin",
+      "start": 5824666,
+      "end": 5824991
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Eucla",
+      "start": 5824991,
+      "end": 5825461
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Hobart",
+      "start": 5825461,
+      "end": 5827819
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/LHI",
+      "start": 5827819,
+      "end": 5829679
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Lindeman",
+      "start": 5829679,
+      "end": 5830154
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Lord_Howe",
+      "start": 5830154,
+      "end": 5832014
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Melbourne",
+      "start": 5832014,
+      "end": 5834204
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/NSW",
+      "start": 5834204,
+      "end": 5836394
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/North",
+      "start": 5836394,
+      "end": 5836719
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Perth",
+      "start": 5836719,
+      "end": 5837165
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Queensland",
+      "start": 5837165,
+      "end": 5837584
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/South",
+      "start": 5837584,
+      "end": 5839792
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Sydney",
+      "start": 5839792,
+      "end": 5841982
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Tasmania",
+      "start": 5841982,
+      "end": 5844340
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Victoria",
+      "start": 5844340,
+      "end": 5846530
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/West",
+      "start": 5846530,
+      "end": 5846976
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Australia/Yancowinna",
+      "start": 5846976,
+      "end": 5849205
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Brazil/Acre",
+      "start": 5849205,
+      "end": 5849833
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Brazil/DeNoronha",
+      "start": 5849833,
+      "end": 5850549
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Brazil/East",
+      "start": 5850549,
+      "end": 5851993
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Brazil/West",
+      "start": 5851993,
+      "end": 5852597
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/CET",
+      "start": 5852597,
+      "end": 5855530
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/CST6CDT",
+      "start": 5855530,
+      "end": 5857778
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Canada/Atlantic",
+      "start": 5857778,
+      "end": 5861202
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Canada/Central",
+      "start": 5861202,
+      "end": 5863768
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Canada/Eastern",
+      "start": 5863768,
+      "end": 5867262
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Canada/Mountain",
+      "start": 5867262,
+      "end": 5869292
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Canada/Newfoundland",
+      "start": 5869292,
+      "end": 5872947
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Canada/Pacific",
+      "start": 5872947,
+      "end": 5875537
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Canada/Saskatchewan",
+      "start": 5875537,
+      "end": 5876517
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Canada/Yukon",
+      "start": 5876517,
+      "end": 5878131
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Chile/Continental",
+      "start": 5878131,
+      "end": 5880660
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Chile/EasterIsland",
+      "start": 5880660,
+      "end": 5882893
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Cuba",
+      "start": 5882893,
+      "end": 5885281
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/EET",
+      "start": 5885281,
+      "end": 5887543
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/EST",
+      "start": 5887543,
+      "end": 5887725
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/EST5EDT",
+      "start": 5887725,
+      "end": 5889973
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Egypt",
+      "start": 5889973,
+      "end": 5892372
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Eire",
+      "start": 5892372,
+      "end": 5895864
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT",
+      "start": 5895864,
+      "end": 5895978
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+0",
+      "start": 5895978,
+      "end": 5896092
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+1",
+      "start": 5896092,
+      "end": 5896208
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+10",
+      "start": 5896208,
+      "end": 5896325
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+11",
+      "start": 5896325,
+      "end": 5896442
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+12",
+      "start": 5896442,
+      "end": 5896559
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+2",
+      "start": 5896559,
+      "end": 5896675
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+3",
+      "start": 5896675,
+      "end": 5896791
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+4",
+      "start": 5896791,
+      "end": 5896907
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+5",
+      "start": 5896907,
+      "end": 5897023
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+6",
+      "start": 5897023,
+      "end": 5897139
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+7",
+      "start": 5897139,
+      "end": 5897255
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+8",
+      "start": 5897255,
+      "end": 5897371
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT+9",
+      "start": 5897371,
+      "end": 5897487
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-0",
+      "start": 5897487,
+      "end": 5897601
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-1",
+      "start": 5897601,
+      "end": 5897718
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-10",
+      "start": 5897718,
+      "end": 5897836
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-11",
+      "start": 5897836,
+      "end": 5897954
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-12",
+      "start": 5897954,
+      "end": 5898072
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-13",
+      "start": 5898072,
+      "end": 5898190
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-14",
+      "start": 5898190,
+      "end": 5898308
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-2",
+      "start": 5898308,
+      "end": 5898425
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-3",
+      "start": 5898425,
+      "end": 5898542
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-4",
+      "start": 5898542,
+      "end": 5898659
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-5",
+      "start": 5898659,
+      "end": 5898776
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-6",
+      "start": 5898776,
+      "end": 5898893
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-7",
+      "start": 5898893,
+      "end": 5899010
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-8",
+      "start": 5899010,
+      "end": 5899127
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT-9",
+      "start": 5899127,
+      "end": 5899244
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/GMT0",
+      "start": 5899244,
+      "end": 5899358
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/Greenwich",
+      "start": 5899358,
+      "end": 5899472
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/UCT",
+      "start": 5899472,
+      "end": 5899586
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/UTC",
+      "start": 5899586,
+      "end": 5899700
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/Universal",
+      "start": 5899700,
+      "end": 5899814
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Etc/Zulu",
+      "start": 5899814,
+      "end": 5899928
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Amsterdam",
+      "start": 5899928,
+      "end": 5902861
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Andorra",
+      "start": 5902861,
+      "end": 5904603
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Astrakhan",
+      "start": 5904603,
+      "end": 5905768
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Athens",
+      "start": 5905768,
+      "end": 5908030
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Belfast",
+      "start": 5908030,
+      "end": 5911694
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Belgrade",
+      "start": 5911694,
+      "end": 5913614
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Berlin",
+      "start": 5913614,
+      "end": 5915912
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Bratislava",
+      "start": 5915912,
+      "end": 5918213
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Brussels",
+      "start": 5918213,
+      "end": 5921146
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Bucharest",
+      "start": 5921146,
+      "end": 5923330
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Budapest",
+      "start": 5923330,
+      "end": 5925698
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Busingen",
+      "start": 5925698,
+      "end": 5927607
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Chisinau",
+      "start": 5927607,
+      "end": 5930031
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Copenhagen",
+      "start": 5930031,
+      "end": 5932329
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Dublin",
+      "start": 5932329,
+      "end": 5935821
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Gibraltar",
+      "start": 5935821,
+      "end": 5938889
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Guernsey",
+      "start": 5938889,
+      "end": 5942553
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Helsinki",
+      "start": 5942553,
+      "end": 5944453
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Isle_of_Man",
+      "start": 5944453,
+      "end": 5948117
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Istanbul",
+      "start": 5948117,
+      "end": 5950064
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Jersey",
+      "start": 5950064,
+      "end": 5953728
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Kaliningrad",
+      "start": 5953728,
+      "end": 5955221
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Kiev",
+      "start": 5955221,
+      "end": 5957341
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Kirov",
+      "start": 5957341,
+      "end": 5958526
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Kyiv",
+      "start": 5958526,
+      "end": 5960646
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Lisbon",
+      "start": 5960646,
+      "end": 5964173
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Ljubljana",
+      "start": 5964173,
+      "end": 5966093
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/London",
+      "start": 5966093,
+      "end": 5969757
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Luxembourg",
+      "start": 5969757,
+      "end": 5972690
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Madrid",
+      "start": 5972690,
+      "end": 5975304
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Malta",
+      "start": 5975304,
+      "end": 5977924
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Mariehamn",
+      "start": 5977924,
+      "end": 5979824
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Minsk",
+      "start": 5979824,
+      "end": 5981145
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Monaco",
+      "start": 5981145,
+      "end": 5984107
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Moscow",
+      "start": 5984107,
+      "end": 5985642
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Nicosia",
+      "start": 5985642,
+      "end": 5987644
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Oslo",
+      "start": 5987644,
+      "end": 5989942
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Paris",
+      "start": 5989942,
+      "end": 5992904
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Podgorica",
+      "start": 5992904,
+      "end": 5994824
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Prague",
+      "start": 5994824,
+      "end": 5997125
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Riga",
+      "start": 5997125,
+      "end": 5999323
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Rome",
+      "start": 5999323,
+      "end": 6001964
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Samara",
+      "start": 6001964,
+      "end": 6003179
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/San_Marino",
+      "start": 6003179,
+      "end": 6005820
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Sarajevo",
+      "start": 6005820,
+      "end": 6007740
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Saratov",
+      "start": 6007740,
+      "end": 6008923
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Simferopol",
+      "start": 6008923,
+      "end": 6010392
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Skopje",
+      "start": 6010392,
+      "end": 6012312
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Sofia",
+      "start": 6012312,
+      "end": 6014389
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Stockholm",
+      "start": 6014389,
+      "end": 6016687
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Tallinn",
+      "start": 6016687,
+      "end": 6018835
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Tirane",
+      "start": 6018835,
+      "end": 6020919
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Tiraspol",
+      "start": 6020919,
+      "end": 6023343
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Ulyanovsk",
+      "start": 6023343,
+      "end": 6024610
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Uzhgorod",
+      "start": 6024610,
+      "end": 6026730
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Vaduz",
+      "start": 6026730,
+      "end": 6028639
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Vatican",
+      "start": 6028639,
+      "end": 6031280
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Vienna",
+      "start": 6031280,
+      "end": 6033480
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Vilnius",
+      "start": 6033480,
+      "end": 6035642
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Volgograd",
+      "start": 6035642,
+      "end": 6036835
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Warsaw",
+      "start": 6036835,
+      "end": 6039489
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Zagreb",
+      "start": 6039489,
+      "end": 6041409
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Zaporozhye",
+      "start": 6041409,
+      "end": 6043529
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Europe/Zurich",
+      "start": 6043529,
+      "end": 6045438
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Factory",
+      "start": 6045438,
+      "end": 6045554
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/GB",
+      "start": 6045554,
+      "end": 6049218
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/GB-Eire",
+      "start": 6049218,
+      "end": 6052882
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/GMT",
+      "start": 6052882,
+      "end": 6052996
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/GMT+0",
+      "start": 6052996,
+      "end": 6053110
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/GMT-0",
+      "start": 6053110,
+      "end": 6053224
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/GMT0",
+      "start": 6053224,
+      "end": 6053338
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Greenwich",
+      "start": 6053338,
+      "end": 6053452
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/HST",
+      "start": 6053452,
+      "end": 6053781
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Hongkong",
+      "start": 6053781,
+      "end": 6055014
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Iceland",
+      "start": 6055014,
+      "end": 6055162
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Antananarivo",
+      "start": 6055162,
+      "end": 6055427
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Chagos",
+      "start": 6055427,
+      "end": 6055626
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Christmas",
+      "start": 6055626,
+      "end": 6055825
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Cocos",
+      "start": 6055825,
+      "end": 6056093
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Comoro",
+      "start": 6056093,
+      "end": 6056358
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Kerguelen",
+      "start": 6056358,
+      "end": 6056557
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Mahe",
+      "start": 6056557,
+      "end": 6056722
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Maldives",
+      "start": 6056722,
+      "end": 6056921
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Mauritius",
+      "start": 6056921,
+      "end": 6057162
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Mayotte",
+      "start": 6057162,
+      "end": 6057427
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Indian/Reunion",
+      "start": 6057427,
+      "end": 6057592
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Iran",
+      "start": 6057592,
+      "end": 6058854
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Israel",
+      "start": 6058854,
+      "end": 6061242
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Jamaica",
+      "start": 6061242,
+      "end": 6061724
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Japan",
+      "start": 6061724,
+      "end": 6062033
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Kwajalein",
+      "start": 6062033,
+      "end": 6062349
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Libya",
+      "start": 6062349,
+      "end": 6062974
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/MET",
+      "start": 6062974,
+      "end": 6065907
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/MST",
+      "start": 6065907,
+      "end": 6066267
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/MST7MDT",
+      "start": 6066267,
+      "end": 6068515
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Mexico/BajaNorte",
+      "start": 6068515,
+      "end": 6071421
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Mexico/BajaSur",
+      "start": 6071421,
+      "end": 6072481
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Mexico/General",
+      "start": 6072481,
+      "end": 6073703
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/NZ",
+      "start": 6073703,
+      "end": 6076140
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/NZ-CHAT",
+      "start": 6076140,
+      "end": 6078208
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Navajo",
+      "start": 6078208,
+      "end": 6080668
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/PRC",
+      "start": 6080668,
+      "end": 6081229
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/PST8PDT",
+      "start": 6081229,
+      "end": 6083477
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Apia",
+      "start": 6083477,
+      "end": 6084089
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Auckland",
+      "start": 6084089,
+      "end": 6086526
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Bougainville",
+      "start": 6086526,
+      "end": 6086794
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Chatham",
+      "start": 6086794,
+      "end": 6088862
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Chuuk",
+      "start": 6088862,
+      "end": 6089048
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Easter",
+      "start": 6089048,
+      "end": 6091281
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Efate",
+      "start": 6091281,
+      "end": 6091819
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Enderbury",
+      "start": 6091819,
+      "end": 6092053
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Fakaofo",
+      "start": 6092053,
+      "end": 6092253
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Fiji",
+      "start": 6092253,
+      "end": 6092831
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Funafuti",
+      "start": 6092831,
+      "end": 6092997
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Galapagos",
+      "start": 6092997,
+      "end": 6093235
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Gambier",
+      "start": 6093235,
+      "end": 6093399
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Guadalcanal",
+      "start": 6093399,
+      "end": 6093565
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Guam",
+      "start": 6093565,
+      "end": 6094059
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Honolulu",
+      "start": 6094059,
+      "end": 6094388
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Johnston",
+      "start": 6094388,
+      "end": 6094717
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Kanton",
+      "start": 6094717,
+      "end": 6094951
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Kiritimati",
+      "start": 6094951,
+      "end": 6095189
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Kosrae",
+      "start": 6095189,
+      "end": 6095540
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Kwajalein",
+      "start": 6095540,
+      "end": 6095856
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Majuro",
+      "start": 6095856,
+      "end": 6096022
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Marquesas",
+      "start": 6096022,
+      "end": 6096195
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Midway",
+      "start": 6096195,
+      "end": 6096370
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Nauru",
+      "start": 6096370,
+      "end": 6096622
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Niue",
+      "start": 6096622,
+      "end": 6096825
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Norfolk",
+      "start": 6096825,
+      "end": 6097705
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Noumea",
+      "start": 6097705,
+      "end": 6098009
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Pago_Pago",
+      "start": 6098009,
+      "end": 6098184
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Palau",
+      "start": 6098184,
+      "end": 6098364
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Pitcairn",
+      "start": 6098364,
+      "end": 6098566
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Pohnpei",
+      "start": 6098566,
+      "end": 6098732
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Ponape",
+      "start": 6098732,
+      "end": 6098898
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Port_Moresby",
+      "start": 6098898,
+      "end": 6099084
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Rarotonga",
+      "start": 6099084,
+      "end": 6099687
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Saipan",
+      "start": 6099687,
+      "end": 6100181
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Samoa",
+      "start": 6100181,
+      "end": 6100356
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Tahiti",
+      "start": 6100356,
+      "end": 6100521
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Tarawa",
+      "start": 6100521,
+      "end": 6100687
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Tongatapu",
+      "start": 6100687,
+      "end": 6101059
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Truk",
+      "start": 6101059,
+      "end": 6101245
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Wake",
+      "start": 6101245,
+      "end": 6101411
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Wallis",
+      "start": 6101411,
+      "end": 6101577
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Pacific/Yap",
+      "start": 6101577,
+      "end": 6101763
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Poland",
+      "start": 6101763,
+      "end": 6104417
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Portugal",
+      "start": 6104417,
+      "end": 6107944
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/ROC",
+      "start": 6107944,
+      "end": 6108705
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/ROK",
+      "start": 6108705,
+      "end": 6109322
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Singapore",
+      "start": 6109322,
+      "end": 6109737
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Turkey",
+      "start": 6109737,
+      "end": 6111684
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/UCT",
+      "start": 6111684,
+      "end": 6111798
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Alaska",
+      "start": 6111798,
+      "end": 6114169
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Aleutian",
+      "start": 6114169,
+      "end": 6116525
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Arizona",
+      "start": 6116525,
+      "end": 6116885
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Central",
+      "start": 6116885,
+      "end": 6120477
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/East-Indiana",
+      "start": 6120477,
+      "end": 6122159
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Eastern",
+      "start": 6122159,
+      "end": 6125711
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Hawaii",
+      "start": 6125711,
+      "end": 6126040
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Indiana-Starke",
+      "start": 6126040,
+      "end": 6128484
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Michigan",
+      "start": 6128484,
+      "end": 6130714
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Mountain",
+      "start": 6130714,
+      "end": 6133174
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Pacific",
+      "start": 6133174,
+      "end": 6136026
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/US/Samoa",
+      "start": 6136026,
+      "end": 6136201
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/UTC",
+      "start": 6136201,
+      "end": 6136315
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Universal",
+      "start": 6136315,
+      "end": 6136429
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/W-SU",
+      "start": 6136429,
+      "end": 6137964
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/WET",
+      "start": 6137964,
+      "end": 6141491
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezone/Zulu",
+      "start": 6141491,
+      "end": 6141605
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Africa.txt",
+      "start": 6141605,
+      "end": 6148578
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/America.txt",
+      "start": 6148578,
+      "end": 6159585
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Antarctica.txt",
+      "start": 6159585,
+      "end": 6160719
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Asia.txt",
+      "start": 6160719,
+      "end": 6169030
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Atlantic.txt",
+      "start": 6169030,
+      "end": 6172563
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Australia",
+      "start": 6172563,
+      "end": 6173698
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Australia.txt",
+      "start": 6173698,
+      "end": 6177082
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Default",
+      "start": 6177082,
+      "end": 6204296
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Etc.txt",
+      "start": 6204296,
+      "end": 6205546
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Europe.txt",
+      "start": 6205546,
+      "end": 6214292
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/India",
+      "start": 6214292,
+      "end": 6214885
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Indian.txt",
+      "start": 6214885,
+      "end": 6216146
+    },
+    {
+      "filename": "/pglite/share/postgresql/timezonesets/Pacific.txt",
+      "start": 6216146,
+      "end": 6219914
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/danish.stop",
+      "start": 6219914,
+      "end": 6220338
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/dutch.stop",
+      "start": 6220338,
+      "end": 6220791
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/english.stop",
+      "start": 6220791,
+      "end": 6221413
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/finnish.stop",
+      "start": 6221413,
+      "end": 6222992
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/french.stop",
+      "start": 6222992,
+      "end": 6223797
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/german.stop",
+      "start": 6223797,
+      "end": 6225146
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/hungarian.stop",
+      "start": 6225146,
+      "end": 6226373
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/hunspell_sample.affix",
+      "start": 6226373,
+      "end": 6226616
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/hunspell_sample_long.affix",
+      "start": 6226616,
+      "end": 6227249
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/hunspell_sample_long.dict",
+      "start": 6227249,
+      "end": 6227347
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/hunspell_sample_num.affix",
+      "start": 6227347,
+      "end": 6227809
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/hunspell_sample_num.dict",
+      "start": 6227809,
+      "end": 6227938
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/ispell_sample.affix",
+      "start": 6227938,
+      "end": 6228403
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/ispell_sample.dict",
+      "start": 6228403,
+      "end": 6228484
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/italian.stop",
+      "start": 6228484,
+      "end": 6230138
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/nepali.stop",
+      "start": 6230138,
+      "end": 6234399
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/norwegian.stop",
+      "start": 6234399,
+      "end": 6235250
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/portuguese.stop",
+      "start": 6235250,
+      "end": 6236517
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/russian.stop",
+      "start": 6236517,
+      "end": 6237752
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/spanish.stop",
+      "start": 6237752,
+      "end": 6239930
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/swedish.stop",
+      "start": 6239930,
+      "end": 6240489
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/synonym_sample.syn",
+      "start": 6240489,
+      "end": 6240562
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/thesaurus_sample.ths",
+      "start": 6240562,
+      "end": 6241035
+    },
+    {
+      "filename": "/pglite/share/postgresql/tsearch_data/turkish.stop",
+      "start": 6241035,
+      "end": 6241295
+    }
+  ],
+  "remote_package_size": 6241295
+}

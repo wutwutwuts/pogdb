@@ -1,0 +1,56 @@
+# Pinned upstream PGlite artifacts embedded into the pogdb binary.
+#
+# Source: npm registry tarball for @electric-sql/pglite (Apache-2.0).
+# Verified by build.rs before anything is embedded; see docs/pglite-artifacts.md.
+#
+# Why 0.5.x (PostgreSQL 18.7) instead of 0.6.x (PostgreSQL 19.0):
+# 0.6.x just moved to PG 19, which ORMs have not caught up with yet. The
+# upgrade path is `pogdb upgrade` (M4).
+schema = 1
+pglite_version = "0.5.17"
+postgres_version = "18.7"
+source = "https://registry.npmjs.org/@electric-sql/pglite/-/pglite-0.5.17.tgz"
+source_sha256 = "132272b9aab15c88a6643af74a0e6e739f2fe85fe11dcb8610d7560692199259"
+source_size = 9321695
+
+[[files]]
+name = "pglite.wasm"
+archive_path = "package/dist/pglite.wasm"
+sha256 = "2a5dccbcdf80f54ef9c6333732251e176ffbcbdba59d63c01501263611a053ea"
+size = 9118807
+
+[[files]]
+name = "initdb.wasm"
+archive_path = "package/dist/initdb.wasm"
+sha256 = "0aac6ef715908003eb53fb354f603e7a5e8aa72ab48018633565f889f42335c1"
+size = 298788
+
+[[files]]
+name = "pglite.data"
+archive_path = "package/dist/pglite.data"
+sha256 = "e65074d978d05ac408d5aa157930d4fd458879fdd62ba85d8a9e885b933de8fa"
+size = 6241295
+
+[[files]]
+name = "citext.tar.gz"
+archive_path = "package/dist/citext.tar.gz"
+sha256 = "c46e795b0bb60b36d9fd790a380009364c700201cc28c797e090b70c0098b065"
+size = 5020
+
+[[files]]
+name = "pg_trgm.tar.gz"
+archive_path = "package/dist/pg_trgm.tar.gz"
+sha256 = "c9347355cc19838d9e887a63b73a870bffb425b17813533137a50b15bb83b694"
+size = 15727
+
+[[files]]
+name = "hstore.tar.gz"
+archive_path = "package/dist/hstore.tar.gz"
+sha256 = "08312be8963fa61ecefa71198e16447039ca81a7be39368498366e032773d7cf"
+size = 22284
+
+[[files]]
+name = "fuzzystrmatch.tar.gz"
+archive_path = "package/dist/fuzzystrmatch.tar.gz"
+sha256 = "3dff65d0f0120e888f82e5f0379d1ed64a2f5cd9252a3390bbd47f5a52395707"
+size = 11219

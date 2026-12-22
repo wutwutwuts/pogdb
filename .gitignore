@@ -1,0 +1,6 @@
+/target
+**/*.rs.bk
+.pogdb/
+*.pdb
+web/node_modules/
+web/dist/

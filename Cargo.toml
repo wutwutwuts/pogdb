@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/pogdb-bundle",
+    "crates/pogdb-cli",
+    "crates/pogdb-core",
+    "crates/pogdb-daemon",
+    "crates/pogdb-lan",
+    "crates/pogdb-proxy",
+    "crates/pogdb-runtime",
+    "crates/pogdb-vfs",
+    "crates/pogdb-web",
+    "crates/pogdb-workspace",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.85"
+
+# Dependencies are declared here once and opted into per crate. Crates that are
+# still documentation-only stubs intentionally have no dependencies yet; each
+# milestone adds what it needs (wasmtime, axum, tokio, ... see DESIGN.md §13).
+[workspace.dependencies]
+anyhow = "1"
+axum = "0.8"
+clap = { version = "4", features = ["derive"] }
+directories = "5"
+flate2 = "1"
+mime_guess = "2"
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "sync"] }
+toml = "0.8"
+ureq = "2"
+wasmtime = "52"
+zstd = "0.13"
+
+pogdb-bundle = { path = "crates/pogdb-bundle" }
+pogdb-core = { path = "crates/pogdb-core" }
+pogdb-proxy = { path = "crates/pogdb-proxy" }
+pogdb-runtime = { path = "crates/pogdb-runtime" }
+pogdb-vfs = { path = "crates/pogdb-vfs" }
+pogdb-web = { path = "crates/pogdb-web" }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

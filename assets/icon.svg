@@ -1,4 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#e11d48"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">P</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="pogdb">
+  <path fill="#073e38" d="M16 2h32a14 14 0 0 1 14 14v32a14 14 0 0 1-14 14H16A14 14 0 0 1 2 48V16A14 14 0 0 1 16 2Z"/>
+  <g transform="translate(5 0) skewX(-9)">
+    <path fill="#f4fffb" fill-rule="evenodd" d="M15 53V26c0-9 6-15 16-15h6c10 0 16 6 16 14s-6 14-16 14H26v10l-11 4Zm11-23h11c4 0 6-2 6-5s-2-5-6-5h-5c-4 0-6 2-6 6Z"/>
+    <path fill="#55ecac" d="M30 43h7q10 0 16-6c-1 9-7 15-17 15h-6Z"/>
+  </g>
 </svg>

@@ -1,0 +1,116 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const https = require('node:https')
+const { spawn, spawnSync } = require('node:child_process')
+const { once } = require('node:events')
+const { setTimeout: delay } = require('node:timers/promises')
+const { Client } = require('pg')
+const net = require('node:net')
+const exe = path.resolve(process.argv[2])
+async function main() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pogdb-lan-'))
+  const env = { ...process.env, POGDB_HOME: dir }
+  const sockets = [net.createServer(), net.createServer()]
+  for (const s of sockets) { s.listen(0, '127.0.0.1'); await once(s, 'listening') }
+  const [pg, ui] = sockets.map(s => s.address().port)
+  await Promise.all(sockets.map(s => new Promise(resolve => s.close(resolve))))
+  const config = path.join(dir,'config.toml')
+  fs.writeFileSync(config, '[server]\npg_port = '+pg+'\nui_port = '+ui+'\n')
+  const proc = spawn(exe, ['up','--ephemeral'], {env,stdio:'inherit'})
+  const done = once(proc,'exit')
+  const url = 'http://127.0.0.1:'+ui+'/api/lan'
+  async function action(action, fields={}) {
+    const r = await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-pogdb-local':'1'},body:JSON.stringify({action,...fields})})
+    if(!r.ok) throw Error(await r.text())
+    return r.json()
+  }
+  try {
+    let state
+    for(let i=0;i<900 && proc.exitCode===null;i++) {
+      try { state=await (await fetch(url)).json(); break } catch { await delay(100) }
+    }
+    assert.equal(state.enabled,false)
+    console.log('Default',state.host)
+    assert.equal((await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:'{"action":"on"}'})).status,403)
+    await assert.rejects(action('rename',{name:'invalid.host'}))
+    function cli(...args) {
+      const r=spawnSync(exe,['lan',...args],{env,encoding:'utf8',timeout:8000})
+      assert.equal(r.status,0,r.stderr)
+      return JSON.parse(r.stdout)
+    }
+    assert.equal(cli('status').host,state.host)
+    const name='pogtest-'+process.pid
+    assert.equal((await action('rename',{name})).host,name+'.local')
+    assert.ok(fs.readFileSync(config,'utf8').includes(name))
+    assert.ok(state.addresses.length,'requires private interface')
+    const ip=state.addresses[0]
+    state=await action('on',{ip})
+    assert.equal(state.password,null)
+    const {password,certificate:ca,host}=await action('credentials')
+    assert.ok(password)
+    assert.ok(cli('pair').password===password)
+    await assert.rejects(new Client({host:ip,port:pg,user:'postgres',database:'postgres',ssl:false,connectionTimeoutMillis:2000}).connect())
+    await assert.rejects(action('rename',{name:'other'}))
+    const client=pass=>new Client({host:ip,port:pg,user:'postgres',database:'postgres',password:pass,ssl:{ca,rejectUnauthorized:true},connectionTimeoutMillis:4000})
+    await assert.rejects(client('incorrect').connect(),{code:'28P01'})
+    const c=client(password)
+    c.on('error',()=>{})
+    await c.connect()
+    assert.equal((await c.query('select 42 as n')).rows[0].n,42)
+    const local=new Client({host:'127.0.0.1',port:pg,user:'postgres',database:'postgres',query_timeout:5000})
+    await local.connect()
+    await c.query('begin')
+    const pending=local.query('select 8 as n')
+    await delay(150)
+    const activity=await (await fetch('http://127.0.0.1:'+ui+'/api/activity')).json()
+    assert.ok(activity.clients.some(row=>row.id===local.processID&&row.state==='Queued'))
+    await c.query('rollback')
+    assert.equal((await pending).rows[0].n,8)
+    await local.end()
+    console.log('PASS LAN and local share transaction queue')
+    const request=(auth,path='/')=>new Promise((resolve,reject)=>{
+      https.get({hostname:ip,port:ui,path,ca,auth,agent:false},r=>{r.resume();resolve(r.statusCode)}).on('error',reject)
+    })
+    assert.equal(await request(),401)
+    assert.equal(await request('postgres:'+password),200)
+    assert.equal(await request('postgres:'+password,'/api/remote'),200)
+    assert.equal(await request('postgres:'+password,'/api/lan'),403)
+    assert.equal(await request('postgres:'+password,'/api/config'),404)
+    const found=spawnSync(exe,['discover'],{env,encoding:'utf8',timeout:9000})
+    assert.equal(found.status,0,found.stderr)
+    assert.ok(JSON.parse(found.stdout).some(s=>s.host===host && s.port===pg && s.ip===ip),'mDNS service missing')
+    console.log('PASS mDNS discovery from a separate process')
+    const answer=await require('node:dns').promises.lookup(host,{family:4}).catch(e=>e.code)
+    console.log('OS hostname resolution:',answer?.address===ip?'PASS':answer)
+    if (answer?.address===ip) {
+      const named=new Client({host,port:pg,user:'postgres',database:'postgres',password,ssl:{ca,rejectUnauthorized:true},connectionTimeoutMillis:4000})
+      await named.connect()
+      assert.equal((await named.query('select 7 as n')).rows[0].n,7)
+      await named.end()
+      console.log('PASS SQL via .local hostname')
+    }
+    const ended=once(c,'end').catch(()=>{})
+    assert.equal(cli('off').enabled,false)
+    await Promise.race([ended,delay(2000)])
+    assert.ok(c._ended)
+    await assert.rejects(client(password).connect())
+    assert.ok(cli('on','--ip',ip).enabled)
+    const next=cli('pair')
+    assert.ok(next.password!==password)
+    const stale=new Client({host:ip,port:pg,user:'postgres',database:'postgres',password,ssl:{ca:next.certificate,rejectUnauthorized:true},connectionTimeoutMillis:4000})
+    await assert.rejects(stale.connect(),{code:'28P01'})
+    await action('off')
+    assert.equal((await action('rename',{name:''})).enabled,false)
+    console.log('PASS LAN controls, TLS, password, SQL, Studio and shutdown')
+  } finally {
+    proc.kill()
+    await done
+    fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})
+  }
+}
+main().catch(e=>{console.error(e);process.exitCode=1})
+
+
+

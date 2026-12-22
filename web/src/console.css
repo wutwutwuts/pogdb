@@ -1,0 +1,154 @@
+.console {height:100%; display:flex; flex-direction:column; color:#202733; background:white; font:14px/1.45 var(--font-sans); font-variant-numeric:tabular-nums; --line:#dce1e7; --dim:#586577; --blue:#175cad}
+.console svg {width:16px;height:16px;flex:none;stroke-width:1.7}
+.console .bar,.brand,.console nav,.console nav a,.console .tools,.console button,.console footer,.machine,.console aside h2,.filters label,.empty div {display:flex;align-items:center;gap:8px}
+.console .bar {border-bottom:1px solid var(--line);padding-right:16px;gap:0;background:#f9fafb}
+.brand {width:244px;padding-left:19px;font-size:17px;font-weight:650;letter-spacing:-.4px}
+.brand span {font-weight:400;color:var(--dim);margin-left:-3px}
+.console nav {gap:3px}
+.console nav a {height:49px;border-bottom:2px solid transparent;padding:2px 15px 0;color:var(--dim);font-size:13px;font-weight:500}
+.console nav a:hover,.console button:hover {background:#edf2f7}
+.console nav a[aria-current] {border-color:var(--blue);color:var(--blue);font-weight:600}
+.console .push {margin-left:auto}
+.console .body {display:grid;grid-template-columns:244px minmax(0,1fr);min-height:0;flex:1}
+.console aside {background:#f3f5f8;border-right:1px solid var(--line);padding:20px 18px;overflow:auto}
+.machine {font-size:15px;overflow-wrap:anywhere}
+.console .health {font-size:13px;margin:5px 0 21px 24px}
+.dot {display:inline-block;vertical-align:middle;background:#19835a;width:7px;height:7px;border-radius:50%;margin-right:7px}
+.dot.down,.dot[data-state="Failed transaction"] {background:#b23235}
+.dot[data-state="Idle"] {background:#8792a2}
+.dot[data-state="Queued"] {background:#b46a09}
+.dot[data-state="In transaction"] {background:#2863b3}
+.console dl {display:grid;grid-template-columns:auto 1fr;gap:10px;font-size:13px}
+.console dt,.home {color:var(--dim)}
+.console dd {text-align:right}
+.console aside h2,.console .home {border-top:1px solid var(--line);margin:20px 0 14px;padding-top:17px;font-weight:600}
+.console dd a {color:var(--blue);text-decoration:underline}
+.console .home {font-size:12px;font-weight:400}
+.console .home code {display:block;font-size:11px;overflow-wrap:anywhere;margin-top:7px}
+.console main {display:flex;flex-direction:column;min-width:0;overflow:auto}
+.console .activity {display:flex;flex-direction:column;min-height:0;flex:1}
+.console .tools {padding:17px 20px 13px;min-height:52px}
+.console h1 {font-size:20px;font-weight:600;letter-spacing:-.45px}
+.console h1 span {color:var(--dim);font-weight:400;margin-left:4px}
+.console .tools button,.console .empty button,.console select,.filters label {background:white;border:1px solid #ccd3dd;border-radius:5px;height:31px;padding:0 10px;font-size:13px;white-space:nowrap}
+.console .tools button:hover,.console .empty button:hover {background:#eff4fa}
+.console .filters {padding-top:0;gap:10px}
+.filters label {width:min(330px,60%);color:var(--dim)}
+.filters input {width:100%;min-width:0;outline:none;color:var(--color-ink)}
+.filters input::placeholder {color:var(--dim)}
+.filters label:focus-within {border-color:var(--blue)}
+.gridscroll {overflow:auto;flex:1;min-height:0}
+.console table {width:100%;border-spacing:0;font-size:13px;white-space:nowrap;text-align:left}
+.console th,.console td {padding:8px 16px;border-bottom:1px solid #e6eaf0}
+.console th {font-weight:500;background:#f5f7f9;color:#445164;font-size:12px;border-block:1px solid var(--line);position:sticky;top:0;z-index:1}
+.console th+th {border-left:1px solid #e6eaf0}
+.activity :is(td,th):nth-last-child(-n+2) {text-align:right}
+.console tbody tr:hover {background:#edf5ff}
+.console .empty {position:sticky;left:0;display:flex;align-items:center;flex-direction:column;gap:7px;padding:clamp(52px,16vh,160px) 12px 18px;color:var(--dim);text-align:center;font-size:13px}
+.empty>svg {width:32px;height:32px;margin-bottom:6px;color:#738398;stroke-width:1.4}
+.empty strong {font-size:16px;color:var(--color-ink);font-weight:600}
+.empty div {margin-top:9px;background:#f6f8fb;border-radius:5px;padding-left:11px;font-size:12px;max-width:100%;overflow-wrap:anywhere}
+.console footer {border-top:1px solid var(--line);padding:7px 16px;color:var(--dim);font-size:12px;background:#f9fafb}
+.console footer svg {width:13px}
+.console .sharing {display:grid;gap:18px;padding:20px}
+.console .query .run {margin-left:auto;background:#155bad;color:white;border-color:#155bad}
+.console .query .run:hover {background:#134a89}
+.console .query .pogdb-editor {border-radius:0;border-inline:0}
+.console [role=alert]{padding:12px 18px;color:#912c2c;background:#fff1ee;white-space:pre-wrap}
+@media(max-width:800px){
+.console .bar{flex-wrap:wrap;padding:8px 12px 0}
+.brand{padding:0;width:auto}
+.console nav{order:3;width:100%;justify-content:space-between}
+.console nav a{height:40px;padding-inline:5px;font-size:12px;gap:5px}
+.console .body{display:flex;flex-direction:column;overflow:auto}
+.console aside{display:flex;gap:12px;align-items:center;padding:10px 12px;flex:none;border-bottom:1px solid var(--line);border-right:none}
+.console aside dl,.console aside h2,.console .home{display:none}
+.console .health{margin:0 0 0 auto;white-space:nowrap}
+.console main{flex:1}
+.console .tools,.console .sharing{padding-inline:12px}
+.console h1{font-size:17px}
+.console .filters select{min-width:0;width:38%}
+.console .empty{padding-top:10vh}
+.console .empty code{font-size:10px}
+.console kbd{display:none}
+}
+.console .details{display:none}
+@media(max-width:800px){
+.console .details{display:block;color:var(--blue);font-size:12px}
+.console aside.expanded{display:grid;grid-template-columns:1fr auto auto;max-height:45vh}
+.console .expanded dl{display:grid;gap:5px 15px;grid-column:1/-1}
+.console .expanded :is(h2,.home){display:block;grid-column:1/-1;margin:0;padding-top:6px}
+.console .expanded h2 svg{display:none}
+.activity :is(td,th):nth-child(3),.activity :is(td,th):nth-child(5){display:none}
+.console .activity :is(td,th){padding:8px}
+.console .activity td:nth-child(2){max-width:28vw;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:520px){
+.activity :is(td,th):last-child{display:none}
+.console .activity table{white-space:normal}
+.console .activity td:nth-child(2){overflow-wrap:anywhere}
+}
+
+.console{--blue:#00684a;--line:#d8e1e4;color:#213844}
+.console .bar{background:#edf2f4;gap:0}
+.console .brand{flex:none}
+.console .bar nav{flex:1;min-width:0;overflow:auto;gap:0}
+.console nav>div{display:flex;align-items:center;border-right:1px solid var(--line);height:43px}
+.console nav .chosen{background:white;box-shadow:inset 0 3px #00845e}
+.console nav a,.console nav a[aria-current]{height:100%;border:0;white-space:nowrap}
+.console nav button{padding:5px;margin-right:6px}
+.console .bar .push{padding-left:10px}
+.console aside{background:#f7fafa;padding:14px 10px}
+.machine{padding-inline:9px}
+.console .health{margin:4px 0 12px 33px}
+.tree{font-size:13px}
+.tree a,.tree summary,.tree label,.treehead,.machineinfo,.work form,.work .line,.work .item{display:flex;align-items:center;gap:9px}
+.tree a,.tree summary{padding:6px 10px;cursor:pointer;border-radius:4px;overflow-wrap:anywhere}
+.tree svg{color:#53717d}
+.tree :is(a,summary):hover{background:#e8eff1}
+.tree .selected{background:#dbf2e7;color:#005f43;font-weight:600}
+.treehead{justify-content:space-between;border-top:1px solid var(--line);margin:10px 0;padding:12px 10px 0}
+.tree label{background:white;border:1px solid #bacacf;padding:5px 8px;border-radius:5px;margin:0 4px 6px}
+.tree input{width:100%;min-width:0}
+.tree summary:before{content:'';width:6px;height:6px;border:solid #516570;border-width:0 1px 1px 0;transform:rotate(-45deg)}
+.tree details[open]>summary:before{transform:rotate(45deg)}
+.tree details details{padding-left:16px}
+.tree details a,.tree small{padding-left:30px}
+.tree small{color:#556670;display:block;padding-block:4px}
+.tree>details{padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.machineinfo{padding:12px 20px;gap:18px;font-size:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);color:#48606a}
+.machineinfo a{margin-left:auto;color:#00684a}
+.console .query .run,.work .primary{background:#00684a;color:white;border-color:#00684a}
+.work fieldset{padding:0 20px 20px;min-width:0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.work .gridscroll{max-width:100%}
+.work .line,.work form{flex-wrap:wrap}
+.work .item{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:9px}
+.work :is(input,button,select){max-width:100%;border:1px solid #b9c8ce;padding:6px 11px;border-radius:5px;font-size:13px}
+.work button:disabled{opacity:.55}
+.work .primary:hover{background:#00523b}
+.work .find{flex:1;min-width:180px}
+.work p{color:#48606a;font-size:13px}
+.work a{color:#00684a;text-decoration:underline}
+.work pre{padding:15px;font-size:13px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.work td{padding:5px 10px;border-right:1px solid var(--line);max-width:540px;overflow:hidden;text-overflow:ellipsis}
+.work .cell{font-family:var(--font-mono);color:#00684a;font-size:12px;display:block;width:100%;text-align:left;border:none;min-height:28px;overflow:hidden;text-overflow:ellipsis}
+.work table{border:1px solid var(--line)}
+.work [role=status]{padding:10px 20px;color:#00684a}
+@media(max-width:800px){
+.console aside:not(.expanded) .tree{display:none}
+.console aside.expanded{display:block;max-height:50vh}
+.console .brand{width:auto}
+.console .bar .details{margin-left:16px}
+.console .bar nav{flex:0 0 100%;justify-content:flex-start}
+.console nav a{padding-inline:10px}
+.machineinfo{gap:6px 12px;padding:8px 12px}
+.work fieldset{padding-inline:12px}
+}
+.work .sections{display:flex;border-bottom:1px solid var(--line);overflow-x:auto}
+.work .sections button{border-radius:0;border:0;border-bottom:3px solid transparent;color:#415967;font-weight:500}
+.work .sections button[aria-pressed=true]{border-color:#00845e;color:#00684a}
+.work input::placeholder{color:#556670}
+.console .brand img{width:29px}
+.console code,.console pre,.console kbd,.console .cell,.machineinfo>span:nth-child(2){font-family:var(--font-mono)}
+.console .brand{font-family:var(--font-sans);letter-spacing:-0.04em}
+.console h1{letter-spacing:-0.03em}
