@@ -135,7 +135,11 @@ pub async fn handle_client(
             let app = startup_param(b"application_name")
                 .map(|val| String::from_utf8_lossy(val).chars().take(96).collect())
                 .unwrap_or_default();
-            client = session.connect(peer.to_string(), app);
+            let db_name = startup_param(b"database")
+                .map(|val| String::from_utf8_lossy(val).into_owned())
+                .unwrap_or_default();
+            let target = session.resolve_database(&db_name);
+            client = target.connect(peer.to_string(), app);
             let mut reply = build_startup_response();
             let end = reply.len() - 6;
             reply[end - 8..end - 4].copy_from_slice(&(client.id as u32).to_be_bytes());
@@ -182,20 +186,26 @@ pub async fn handle_client(
             stream.read_exact(&mut payload).await?;
         }
 
-        // Guard against CREATE/DROP DATABASE on single-database PGlite so tools like
-        // `prisma migrate dev` fail fast with a clear SQLSTATE instead of hanging or
-        // running shadow-DB migrations against the active database.
+        // Route CREATE/DROP DATABASE to isolated ephemeral PGlite shadow instances
+        // when configured (so `prisma migrate dev` works natively without an external
+        // shadow DB). Otherwise fail fast with SQLSTATE 0A000.
         if tag == b'Q'
             && batch.is_empty()
             && !client.holds_lease()
-            && let Some(stmt) = unsupported_db_ddl(&payload)
+            && let Some(ddl) = parse_db_ddl(&payload)
         {
-            let msg = error_and_ready(
-                "0A000",
-                &format!(
-                    "{stmt} is not supported in pogdb single-database mode; use a separate workspace or `prisma db push`"
-                ),
-            );
+            let msg = match ddl {
+                DbDdl::Create { name } => match session.create_shadow_db(&name).await {
+                    Ok(()) => command_complete_and_ready("CREATE DATABASE"),
+                    Err((code, err)) => error_and_ready(code, &err),
+                },
+                DbDdl::Drop { name, if_exists } => {
+                    match session.drop_shadow_db(&name, if_exists) {
+                        Ok(()) => command_complete_and_ready("DROP DATABASE"),
+                        Err((code, err)) => error_and_ready(code, &err),
+                    }
+                }
+            };
             stream.write_all(&msg).await?;
             continue;
         }
@@ -234,26 +244,83 @@ fn error_and_ready(code: &str, message: &str) -> Vec<u8> {
     out
 }
 
-fn unsupported_db_ddl(payload: &[u8]) -> Option<&'static str> {
-    let raw = payload.split(|b| *b == 0).next()?;
-    let mut s = std::str::from_utf8(raw).ok()?.trim_start();
-    // Skip leading line/block comments.
+fn command_complete_and_ready(tag: &str) -> Vec<u8> {
+    let body_len = tag.len() + 1;
+    let mut out = Vec::with_capacity(5 + body_len + 6);
+    out.push(b'C');
+    out.extend_from_slice(&((4 + body_len) as u32).to_be_bytes());
+    out.extend_from_slice(tag.as_bytes());
+    out.push(0);
+    out.extend_from_slice(b"Z\0\0\0\x05I");
+    out
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum DbDdl {
+    Create { name: String },
+    Drop { name: String, if_exists: bool },
+}
+
+fn parse_ident(s: &str) -> Option<(String, &str)> {
+    let s = s.trim_start();
+    if let Some(rest) = s.strip_prefix('"') {
+        let mut out = String::new();
+        let mut chars = rest.char_indices();
+        while let Some((i, ch)) = chars.next() {
+            if ch == '"' {
+                if let Some((_, '"')) = chars.clone().next() {
+                    chars.next();
+                    out.push('"');
+                } else {
+                    return (!out.is_empty()).then_some((out, &rest[i + 1..]));
+                }
+            } else {
+                out.push(ch);
+            }
+        }
+        None
+    } else {
+        let end = s
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+            .unwrap_or(s.len());
+        (end > 0).then(|| (s[..end].to_ascii_lowercase(), &s[end..]))
+    }
+}
+
+fn strip_leading_comments(mut s: &str) -> &str {
     loop {
+        s = s.trim_start();
         if let Some(rest) = s.strip_prefix("--") {
-            s = rest.split_once('\n').map_or("", |(_, after)| after).trim_start();
+            s = rest.split_once('\n').map_or("", |(_, after)| after);
         } else if let Some(rest) = s.strip_prefix("/*") {
-            s = rest.split_once("*/").map_or("", |(_, after)| after).trim_start();
+            s = rest.split_once("*/").map_or("", |(_, after)| after);
         } else {
-            break;
+            return s;
         }
     }
-    let mut words = s.split_whitespace();
-    let first = words.next()?;
-    let second = words.next()?;
-    if first.eq_ignore_ascii_case("CREATE") && second.eq_ignore_ascii_case("DATABASE") {
-        Some("CREATE DATABASE")
-    } else if first.eq_ignore_ascii_case("DROP") && second.eq_ignore_ascii_case("DATABASE") {
-        Some("DROP DATABASE")
+}
+
+fn parse_db_ddl(payload: &[u8]) -> Option<DbDdl> {
+    let raw = payload.split(|b| *b == 0).next()?;
+    let s = strip_leading_comments(std::str::from_utf8(raw).ok()?);
+    let (kw1, rest) = parse_ident(s)?;
+    let (kw2, rest) = parse_ident(rest)?;
+    if kw1 == "create" && kw2 == "database" {
+        let (name, _tail) = parse_ident(rest)?;
+        Some(DbDdl::Create { name })
+    } else if kw1 == "drop" && kw2 == "database" {
+        let mut rest = rest.trim_start();
+        let mut if_exists = false;
+        if let Some((w1, r1)) = parse_ident(rest)
+            && w1 == "if"
+            && let Some((w2, r2)) = parse_ident(r1)
+            && w2 == "exists"
+        {
+            if_exists = true;
+            rest = r2;
+        }
+        let (name, _tail) = parse_ident(rest)?;
+        Some(DbDdl::Drop { name, if_exists })
     } else {
         None
     }
@@ -314,17 +381,22 @@ mod tests {
     }
 
     #[test]
-    fn detects_unsupported_database_ddl() {
+    fn parses_create_and_drop_database_ddl() {
         assert_eq!(
-            unsupported_db_ddl(b"CREATE DATABASE \"shadow\"\0"),
-            Some("CREATE DATABASE")
+            parse_db_ddl(b"CREATE DATABASE \"prisma_migrate_shadow_db_123\"\0"),
+            Some(DbDdl::Create {
+                name: "prisma_migrate_shadow_db_123".into()
+            })
         );
         assert_eq!(
-            unsupported_db_ddl(b"/* c */ drop database if exists shadow;\0"),
-            Some("DROP DATABASE")
+            parse_db_ddl(b"/* c */ drop database if exists Shadow;\0"),
+            Some(DbDdl::Drop {
+                name: "shadow".into(),
+                if_exists: true
+            })
         );
-        assert_eq!(unsupported_db_ddl(b"SELECT 1\0"), None);
-        assert_eq!(unsupported_db_ddl(b"CREATE TABLE foo(id int)\0"), None);
+        assert_eq!(parse_db_ddl(b"SELECT 1\0"), None);
+        assert_eq!(parse_db_ddl(b"CREATE TABLE foo(id int)\0"), None);
     }
 
     #[test]

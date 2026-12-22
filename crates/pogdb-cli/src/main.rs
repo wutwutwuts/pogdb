@@ -360,7 +360,23 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
     if let Some(storage) = storage {
         session.attach_storage(storage);
     }
-    let session = Arc::new(pogdb_proxy::Gateway::new(session));
+    let shadow_engine = engine.clone();
+    let shadow_initdb = initdb_mod.clone();
+    let shadow_pglite = pglite_mod.clone();
+    let shadow_dir = dir.clone();
+    let session = Arc::new(pogdb_proxy::Gateway::new(session).with_shadow_boot(Arc::new(move || {
+        let mut vfs = pogdb_vfs::MemVfs::new();
+        vfs.load_pglite_data_file(&shadow_dir.join("pglite.data"))?;
+        mount_extensions(&mut vfs, &shadow_dir)?;
+        let vfs = pogdb_runtime::engine::run_initdb(
+            &shadow_engine,
+            &shadow_initdb,
+            &shadow_pglite,
+            vfs,
+        )?
+        .0;
+        pogdb_runtime::engine::PGliteSession::boot(&shadow_engine, &shadow_pglite, vfs)
+    })));
 
     let manager = pogdb_lan::Manager::new(session.clone(), config.clone(), paths.clone());
     let lan_host = manager.status(false)["host"]

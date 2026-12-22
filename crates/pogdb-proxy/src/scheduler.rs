@@ -16,12 +16,18 @@ struct Entry {
     since: std::time::Instant,
     queries: usize,
 }
+pub type ShadowBoot = Arc<dyn Fn() -> Result<PGliteSession> + Send + Sync>;
+
+const MAX_SHADOW_DBS: usize = 4;
+
 pub struct Gateway {
     events: std::sync::Mutex<std::collections::VecDeque<serde_json::Value>>,
     entries: std::sync::Mutex<std::collections::BTreeMap<usize, Entry>>,
     started: std::time::Instant,
     backend: Arc<Mutex<Backend>>,
     next: AtomicUsize,
+    shadow_boot: Option<ShadowBoot>,
+    shadows: std::sync::Mutex<HashMap<String, Arc<Gateway>>>,
 }
 struct Backend {
     pg: PGliteSession,
@@ -42,6 +48,65 @@ impl Gateway {
             next: AtomicUsize::new(1),
             entries: Default::default(),
             started: std::time::Instant::now(),
+            shadow_boot: None,
+            shadows: Default::default(),
+        }
+    }
+    pub fn with_shadow_boot(mut self, boot: ShadowBoot) -> Self {
+        self.shadow_boot = Some(boot);
+        self
+    }
+    pub fn has_shadow_boot(&self) -> bool {
+        self.shadow_boot.is_some()
+    }
+    pub fn resolve_database(self: &Arc<Self>, db: &str) -> Arc<Gateway> {
+        self.shadows
+            .lock()
+            .unwrap()
+            .get(db)
+            .cloned()
+            .unwrap_or_else(|| self.clone())
+    }
+    pub async fn create_shadow_db(&self, name: &str) -> std::result::Result<(), (&'static str, String)> {
+        let Some(boot) = self.shadow_boot.clone() else {
+            return Err((
+                "0A000",
+                "CREATE DATABASE is not supported in pogdb single-database mode".into(),
+            ));
+        };
+        {
+            let map = self.shadows.lock().unwrap();
+            if map.contains_key(name) {
+                return Err(("42P04", format!("database \"{name}\" already exists")));
+            }
+            if map.len() >= MAX_SHADOW_DBS {
+                return Err((
+                    "53300",
+                    format!("too many temporary shadow databases (max {MAX_SHADOW_DBS})"),
+                ));
+            }
+        }
+        let session = tokio::task::spawn_blocking(move || boot())
+            .await
+            .map_err(|e| ("XX000", format!("shadow database task failed: {e}")))?
+            .map_err(|e| ("XX000", format!("failed to boot shadow database: {e:#}")))?;
+        let mut map = self.shadows.lock().unwrap();
+        if map.contains_key(name) {
+            return Err(("42P04", format!("database \"{name}\" already exists")));
+        }
+        map.insert(name.to_owned(), Arc::new(Gateway::new(session)));
+        self.log(&format!("Created shadow DB `{name}`"), 0);
+        Ok(())
+    }
+    pub fn drop_shadow_db(&self, name: &str, if_exists: bool) -> std::result::Result<(), (&'static str, String)> {
+        let removed = self.shadows.lock().unwrap().remove(name).is_some();
+        if removed {
+            self.log(&format!("Dropped shadow DB `{name}`"), 0);
+            Ok(())
+        } else if if_exists {
+            Ok(())
+        } else {
+            Err(("3D000", format!("database \"{name}\" does not exist")))
         }
     }
     pub fn log(&self, event: &str, id: usize) {
