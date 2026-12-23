@@ -55,10 +55,11 @@ archive_path = "package/dist/fuzzystrmatch.tar.gz"
 sha256 = "3dff65d0f0120e888f82e5f0379d1ed64a2f5cd9252a3390bbd47f5a52395707"
 size = 11219
 
-# Note: `pgcrypto.tar.gz` is intentionally omitted for now because its statically
-# linked OpenSSL 3 code traps inside Wasmtime (`0x65662061` OOB fault) on
-# `digest()` / `hmac()`. PostgreSQL 18.7 built-ins (`sha256()`, `sha512()`,
-# `md5()`, `gen_random_uuid()`) work out of the box without it.
+[[files]]
+name = "pgcrypto.tar.gz"
+archive_path = "package/dist/pgcrypto.tar.gz"
+sha256 = "4b56f2787fe720ed467674419e93b50663a5f0631ca43832d2b731943634bb39"
+size = 1150030
 
 [[files]]
 name = "uuid-ossp.tar.gz"

@@ -220,11 +220,17 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
             let _ = g.set(&mut *caller, Val::I32(idx));
         }
     }
-    // Back-patch self-referencing GOT.mem slots (e.g. `global_engine_lock` in `pgcrypto.so`).
+    // Back-patch self-referencing GOT.mem slots (e.g. `global_engine_lock` and OpenSSL
+    // tables in `pgcrypto.so`). Emscripten side-module global exports are offsets
+    // relative to `__memory_base`, so add `memory_base` before running data relocs.
     for (sym, g) in pending_got_mems {
         if let Some(exported) = instance.get_global(&mut *caller, &sym) {
-            let val = exported.get(&mut *caller);
-            let _ = g.set(&mut *caller, val);
+            if let Some(rel) = exported.get(&mut *caller).i32() {
+                let _ = g.set(
+                    &mut *caller,
+                    Val::I32((memory_base as i32).wrapping_add(rel)),
+                );
+            }
         } else {
             eprintln!("[dylink] missing self GOT.mem export {sym} in {path}");
         }
