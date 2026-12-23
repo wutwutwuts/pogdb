@@ -1,11 +1,11 @@
 use super::*;
 use anyhow::{Result, bail, ensure};
-use pogdb_runtime::engine::PGliteSession;
+
+use pogdb_proxy::WorkspaceBoot as Boot;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
-type Boot = Box<dyn Fn(&Path, bool) -> Result<PGliteSession> + Send + Sync>;
 pub struct Admin {
-    gateway: Arc<pogdb_proxy::Gateway>,
+    pub(super) gateway: Arc<pogdb_proxy::Gateway>,
     boot: Boot,
     workspace: String,
     branch: String,
@@ -57,6 +57,12 @@ impl Admin {
             body["revision"].as_u64().is_none_or(|v| v == self.revision),
             "Database changed. Reload Studio first."
         );
+        if let Some(requested) = body["workspace"].as_str() {
+            ensure!(
+                requested == self.workspace && self.branch == "main",
+                "Open the requested workspace on main before this operation"
+            );
+        }
         match action {
             "status" => {}
             "logs" => return Ok(self.gateway.logs()),
@@ -83,8 +89,12 @@ impl Admin {
                 bail!("Restart without --ephemeral to manage persistent storage")
             }
             "create" => {
-                let target = root.join(name()?);
-                fs::create_dir(&target).context("Workspace already exists or cannot be created")?;
+                let n = name()?;
+                ensure!(n != "postgres", "postgres is an alias for default");
+                let target = root.join(&n);
+                self.gateway
+                    .reserve_project(&n, &target)
+                    .context("Workspace already exists or cannot be created")?;
                 drop((self.boot)(&target, false)?);
             }
             "snapshot" => copy(&active, &snaps.join(name()?))?,
@@ -115,8 +125,17 @@ impl Admin {
                         &snaps.join(pogdb_workspace::timestamp_label("before-restore")),
                     )?;
                 }
-                self.gateway
-                    .switch((self.boot)(&target, restore)?, restore)?;
+                if restore {
+                    self.gateway
+                        .active()
+                        .switch((self.boot)(&target, true)?, true)?;
+                } else {
+                    let project = self
+                        .gateway
+                        .project(&format!("{w}~{b}"))?
+                        .context("Unknown workspace")?;
+                    self.gateway.select(project);
+                }
                 self.revision += 1;
                 self.workspace = w;
                 self.branch = b;
@@ -127,7 +146,9 @@ impl Admin {
                     target != self.workspace,
                     "Switch away from `{target}` before deleting it"
                 );
-                pogdb_workspace::remove_workspace(paths, &target)?;
+                self.gateway.remove_project(&target, || {
+                    pogdb_workspace::remove_workspace(paths, &target)
+                })?;
             }
             "reset" => {
                 ensure!(!sharing, "Stop LAN sharing before resetting the database");
@@ -139,7 +160,7 @@ impl Admin {
                     )?;
                 }
                 let fresh = (self.boot)(&active, false)?;
-                self.gateway.switch(fresh, true)?;
+                self.gateway.active().switch(fresh, true)?;
                 self.revision += 1;
             }
             _ => bail!("Unknown action"),
@@ -176,6 +197,16 @@ pub async fn manage(
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let mut admin = admin.clone().lock_owned().await;
+    if state.allow_remote {
+        if body["action"] != "status" {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return axum::Json(json!({
+            "revision":admin.revision, "workspace":admin.workspace, "branch":admin.branch,
+            "ephemeral":admin.ephemeral, "workspaces":[admin.workspace], "branches":[admin.branch],
+            "snapshots":[], "pg":state.config.server.pg_port, "ui":state.port
+        })).into_response();
+    }
     let lan = lan.clone().lock_owned().await;
     let paths = state.paths.clone();
     let result = tokio::task::spawn_blocking(move || {

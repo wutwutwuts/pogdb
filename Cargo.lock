@@ -1582,6 +1582,8 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "pogdb-runtime",
+ "pogdb-vfs",
+ "pogdb-workspace",
  "serde_json",
  "subtle",
  "tokio",
@@ -1592,6 +1594,7 @@ name = "pogdb-runtime"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "getrandom 0.3.4",
  "pogdb-bundle",
  "pogdb-core",
  "pogdb-vfs",
@@ -1604,6 +1607,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "fs2",
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "zstd 0.13.6",

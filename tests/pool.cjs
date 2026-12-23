@@ -23,6 +23,28 @@ async function main(){
  assert.deepEqual(await pending,action==='commit'?[{i:1}]:[])
  }
  console.log('PASS MVCC snapshot reads and FOR UPDATE lock queue')
+ // Allocate a number in a separate statement after taking the same xact lock.
+ await a.query('create table allocations(n int primary key)')
+ const lock = client => client.query('select pg_advisory_xact_lock($1::bigint)', [42])
+ const allocate = async client => (await client.query(
+   'insert into allocations select coalesce(max(n), 0) + 1 from allocations returning n'
+ )).rows[0].n
+ for (const action of ['commit', 'rollback']) {
+   await a.query('truncate allocations')
+   await Promise.all([a.query('begin'), b.query('begin')])
+   await lock(a)
+   let acquired = false
+   const waiting = lock(b).then(() => { acquired = true })
+   await delay(100)
+   assert.equal(acquired, false)
+   assert.equal(await allocate(a), 1)
+   await a.query(action)
+   await waiting
+   assert.equal(await allocate(b), action === 'commit' ? 2 : 1)
+   await b.query('commit')
+ }
+ await a.query('drop table allocations')
+ console.log('PASS advisory xact lock allocation after commit and rollback')
  // Concurrent 2-transaction duplicate-key race + NOWAIT / lock_timeout (55P03)
  await a.query('begin')
  await b.query('begin')

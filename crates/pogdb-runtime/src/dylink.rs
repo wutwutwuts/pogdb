@@ -169,6 +169,23 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
         let mod_name = imp.module();
         let name = imp.name();
         let imp_ty = imp.ty();
+        // Emscripten interposable C++ symbols may be imported and exported
+        // by the same side module. Resolve them against the calling instance
+        // after instantiation, including during its static constructors.
+        if mod_name == "env"
+            && let ExternType::Func(ft) = &imp_ty
+            && matches!(module.get_export(name), Some(ExternType::Func(_)))
+            && main_inst.get_export(&mut *caller, name).is_none()
+        {
+            let symbol = name.to_owned();
+            let trampoline = Func::new(&mut *caller, ft.clone(), move |mut ctx, args, results| {
+                let f = ctx.get_export(&symbol).and_then(Extern::into_func)
+                    .ok_or_else(|| wasmtime::Error::msg(format!("missing side module export {symbol}")))?;
+                f.call(&mut ctx, args, results)
+            });
+            externs.push(Extern::Func(trampoline));
+            continue;
+        }
         let resolved = resolve_import(
             &mut *caller,
             &main_inst,

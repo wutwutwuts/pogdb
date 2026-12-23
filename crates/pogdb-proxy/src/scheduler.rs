@@ -28,7 +28,17 @@ const SYNC: &[u8] = b"S\0\0\0\x04";
 const IDLE: &[u8] = b"Z\0\0\0\x05I";
 const IN_TX: &[u8] = b"Z\0\0\0\x05T";
 
+pub type WorkspaceBoot = Arc<dyn Fn(&std::path::Path, bool) -> Result<PGliteSession> + Send + Sync>;
+static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
+
 pub struct Gateway {
+    // Canonical workspace, independent of connection aliases and branch selection.
+    logical_name: String,
+    workspace_root: Option<std::path::PathBuf>,
+    catalog: Option<(std::path::PathBuf, WorkspaceBoot)>,
+    opening: std::sync::Mutex<()>,
+    projects: std::sync::Mutex<HashMap<String, Arc<Gateway>>>,
+    selected: std::sync::RwLock<Option<Arc<Gateway>>>,
     events: std::sync::Mutex<std::collections::VecDeque<serde_json::Value>>,
     entries: std::sync::Mutex<std::collections::BTreeMap<usize, Entry>>,
     started: std::time::Instant,
@@ -37,7 +47,7 @@ pub struct Gateway {
     committed_vfs: Arc<std::sync::Mutex<Option<(u64, Arc<MemVfs>)>>>,
     epoch: Arc<AtomicU64>,
     last_success_ms: Arc<AtomicU64>,
-    next: AtomicUsize,
+
     shadow_boot: Option<ShadowBoot>,
     recover_boot: Option<ShadowBoot>,
     snapshot_boot: Option<SnapshotBoot>,
@@ -85,7 +95,12 @@ impl Gateway {
             epoch: Arc::new(AtomicU64::new(1)),
             last_success_ms: Arc::new(AtomicU64::new(0)),
             events: Default::default(),
-            next: AtomicUsize::new(1),
+            logical_name: "default".into(),
+            workspace_root: None,
+            catalog: None,
+            opening: Default::default(),
+            projects: Default::default(),
+            selected: Default::default(),
             entries: Default::default(),
             started: std::time::Instant::now(),
             shadow_boot: None,
@@ -114,19 +129,115 @@ impl Gateway {
         self.shadow_boot.is_some()
     }
 
-    pub fn resolve_database(self: &Arc<Self>, db: &str) -> Arc<Gateway> {
-        self.shadows
-            .lock()
+    pub fn with_catalog(mut self, root: std::path::PathBuf, boot: WorkspaceBoot) -> Self {
+        self.workspace_root = Some(root.clone());
+        self.catalog = Some((root, boot));
+        self
+    }
+
+    pub fn active(self: &Arc<Self>) -> Arc<Self> {
+        self.selected
+            .read()
             .unwrap()
-            .get(db)
-            .cloned()
+            .clone()
             .unwrap_or_else(|| self.clone())
+    }
+
+    pub fn select(self: &Arc<Self>, target: Arc<Self>) {
+        *self.selected.write().unwrap() = (!Arc::ptr_eq(self, &target)).then_some(target);
+    }
+
+    // Only called on blocking workers. Serialize first opens so a cluster
+    // never has two independent writers, even on simultaneous pool startup.
+    pub fn project(self: &Arc<Self>, db: &str) -> Result<Option<Arc<Self>>> {
+        let (name, branch) = db.split_once('~').unwrap_or((db, "main"));
+        if matches!(name, "" | "postgres" | "default") && branch == "main" {
+            return Ok(Some(self.clone()));
+        }
+        let Some((root, boot)) = &self.catalog else {
+            return Ok(None);
+        };
+        if pogdb_workspace::validate_label(name).is_err()
+            || pogdb_workspace::validate_label(branch).is_err()
+        {
+            return Ok(None);
+        }
+        let mut path = root.join(name);
+        let mut key = name.to_owned();
+        if branch != "main" {
+            path = path.join("branches").join(branch);
+            key = db.to_owned();
+        }
+        let cached = || self.projects.lock().unwrap().get(&key).cloned();
+        if let Some(gw) = cached() {
+            return Ok(Some(gw));
+        }
+        let _opening = self.opening.lock().unwrap();
+        if let Some(gw) = cached() {
+            return Ok(Some(gw));
+        }
+        if !path.join("cluster.zst").is_file() {
+            return Ok(None);
+        }
+        let mut gw = Gateway::new(boot(&path, false)?);
+        gw.logical_name = name.to_owned();
+        gw.workspace_root = Some(root.clone());
+        gw.snapshot_boot = self.snapshot_boot.clone();
+        let reopen = boot.clone();
+        gw.recover_boot = Some(Arc::new(move || reopen(&path, false)));
+        let gw = Arc::new(gw);
+        let mut projects = self.projects.lock().unwrap();
+        // Reclaim idle engines when another project is opened. Live clients
+        // and the selected Studio workspace hold their own Arc references.
+        projects.retain(|_, project| Arc::strong_count(project) > 1);
+        projects.insert(key, gw.clone());
+        Ok(Some(gw))
+    }
+
+    pub fn reserve_project(&self, name: &str, path: &std::path::Path) -> Result<()> {
+        let shadows = self.shadows.lock().unwrap();
+        ensure!(
+            !shadows.contains_key(name),
+            "Temporary database already exists"
+        );
+        std::fs::create_dir(path)?;
+        Ok(())
+    }
+
+    pub fn remove_project(&self, name: &str, remove: impl FnOnce() -> Result<()>) -> Result<()> {
+        let _opening = self.opening.lock().unwrap();
+        let mut projects = self.projects.lock().unwrap();
+        let belongs = |key: &str| key.split('~').next() == Some(name);
+        ensure!(
+            projects
+                .iter()
+                .all(|(key, gw)| !belongs(key) || Arc::strong_count(gw) == 1),
+            "Disconnect workspace clients before removing it"
+        );
+        projects.retain(|key, _| !belongs(key));
+        remove()
+    }
+
+    pub async fn resolve_database(self: &Arc<Self>, db: String) -> Result<Option<Arc<Self>>> {
+        if let Some(gw) = self.shadows.lock().unwrap().get(&db).cloned() {
+            return Ok(Some(gw));
+        }
+        let root = self.clone();
+        tokio::task::spawn_blocking(move || root.project(&db)).await?
     }
 
     pub async fn create_shadow_db(
         &self,
         name: &str,
     ) -> std::result::Result<(), (&'static str, String)> {
+        if matches!(name, "default" | "postgres")
+            || self.catalog.as_ref().is_some_and(|(root, _)| {
+                pogdb_workspace::validate_label(name).is_ok() && root.join(name).exists()
+            })
+            || name.contains('~')
+        {
+            return Err(("42P04", "Database name reserved by workspace".into()));
+        }
         let Some(boot) = self.shadow_boot.clone() else {
             return Err((
                 "0A000",
@@ -150,10 +261,15 @@ impl Gateway {
             .map_err(|e| ("XX000", format!("shadow database task failed: {e}")))?
             .map_err(|e| ("XX000", format!("failed to boot shadow database: {e:#}")))?;
         let mut map = self.shadows.lock().unwrap();
-        if map.contains_key(name) {
+        if map.contains_key(name)
+            || self.catalog.as_ref().is_some_and(|(root, _)| {
+                pogdb_workspace::validate_label(name).is_ok() && root.join(name).exists()
+            })
+        {
             return Err(("42P04", format!("database \"{name}\" already exists")));
         }
         let mut shadow_gw = Gateway::new(session);
+        shadow_gw.logical_name = name.to_owned();
         if let Some(sb) = &self.snapshot_boot {
             shadow_gw = shadow_gw.with_snapshot_boot(sb.clone());
         }
@@ -223,13 +339,31 @@ impl Gateway {
     }
 
     pub fn activity(&self) -> serde_json::Value {
+        let mut result = self.local_activity();
+        {
+            let projects = self.projects.lock().unwrap();
+            for gw in projects.values() {
+                let mut data = gw.local_activity();
+                if data["last_success_ms"].as_u64() > result["last_success_ms"].as_u64() {
+                    result["last_success_ms"] = data["last_success_ms"].take();
+                }
+                result["clients"]
+                    .as_array_mut()
+                    .unwrap()
+                    .append(data["clients"].as_array_mut().unwrap());
+            }
+        }
+        result
+    }
+
+    pub fn local_activity(&self) -> serde_json::Value {
         let entries = self.entries.lock().unwrap();
         let rows: Vec<_> = entries
             .iter()
             .map(|(id, e)| {
                 serde_json::json!({
                     "id": id,
-                    "app": e.app,
+                    "database":self.logical_name, "app": e.app,
                     "address": e.address,
                     "state": e.state,
                     "seconds": e.since.elapsed().as_secs(),
@@ -246,7 +380,7 @@ impl Gateway {
     }
 
     pub fn connect(self: &Arc<Self>, address: String, app: String) -> Client {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let id = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
         self.entries.lock().unwrap().insert(
             id,
             Entry {
@@ -260,6 +394,8 @@ impl Gateway {
 
         self.log("Connected", id);
         Client {
+            user: "postgres".into(),
+            shared: false,
             gateway: self.clone(),
             id,
             lease: None,
@@ -273,6 +409,8 @@ impl Gateway {
 }
 
 pub struct Client {
+    user: String,
+    shared: bool,
     gateway: Arc<Gateway>,
     pub id: usize,
     lease: Option<OwnedMutexGuard<Backend>>,
@@ -292,6 +430,16 @@ impl Drop for Client {
 }
 
 impl Client {
+    pub fn set_identity(&mut self, user: &str) {
+        if !user.is_empty() {
+            self.user = user.to_owned();
+        }
+    }
+
+    pub fn restrict_to_shared(&mut self) {
+        self.shared = true;
+    }
+
     /// True only when this client holds the exclusive Primary write lease.
     /// Clients in `VirtualTx::Open` hold zero backend locks and never block peers.
     pub fn holds_lease(&self) -> bool {
@@ -328,13 +476,24 @@ impl Client {
     }
 
     pub async fn execute(&mut self, request: Vec<u8>) -> Result<Vec<u8>> {
+        let root = if self.shared {
+            None
+        } else {
+            self.gateway.workspace_root.as_deref()
+        };
+        let request =
+            crate::sql::logical::rewrite(request, &self.gateway.logical_name, &self.user, root);
         // 1. If this client ALREADY holds the Primary lease (active physical tx or
         //    unfinished Flush extended pipeline), go straight to Primary.
         if let Some(lease) = self.lease.take() {
             let class = classify_batch(&request, &self.plans);
             let lt_update = match class {
-                BatchClass::SetLocal { lock_timeout, .. } => lock_timeout.map( LocalOrSession::Local ),
-                BatchClass::WriteOrLock { lock_timeout, .. } => lock_timeout.map( LocalOrSession::Session ),
+                BatchClass::SetLocal { lock_timeout, .. } => {
+                    lock_timeout.map(LocalOrSession::Local)
+                }
+                BatchClass::WriteOrLock { lock_timeout, .. } => {
+                    lock_timeout.map(LocalOrSession::Session)
+                }
                 _ => None,
             };
             return self
@@ -349,7 +508,8 @@ impl Client {
             return match class {
                 BatchClass::Rollback { .. } | BatchClass::Commit { .. } => {
                     self.state("Running");
-                    let out = synthesize_utility_response(&request, &mut self.plans, "ROLLBACK", b'I')?;
+                    let out =
+                        synthesize_utility_response(&request, &mut self.plans, "ROLLBACK", b'I')?;
                     self.virtual_tx = VirtualTx::None;
                     self.tx_lock_timeout = None;
                     self.gateway.log("Batch completed", self.id);
@@ -388,8 +548,7 @@ impl Client {
             }
             BatchClass::Commit { .. } if matches!(self.virtual_tx, VirtualTx::Open { .. }) => {
                 self.state("Running");
-                let out =
-                    synthesize_utility_response(&request, &mut self.plans, "COMMIT", b'I')?;
+                let out = synthesize_utility_response(&request, &mut self.plans, "COMMIT", b'I')?;
                 self.virtual_tx = VirtualTx::None;
                 self.tx_lock_timeout = None;
                 self.gateway.log("Batch completed", self.id);
@@ -398,8 +557,7 @@ impl Client {
             }
             BatchClass::Rollback { .. } if matches!(self.virtual_tx, VirtualTx::Open { .. }) => {
                 self.state("Running");
-                let out =
-                    synthesize_utility_response(&request, &mut self.plans, "ROLLBACK", b'I')?;
+                let out = synthesize_utility_response(&request, &mut self.plans, "ROLLBACK", b'I')?;
                 self.virtual_tx = VirtualTx::None;
                 self.tx_lock_timeout = None;
                 self.gateway.log("Batch completed", self.id);
@@ -456,11 +614,7 @@ impl Client {
                 nowait,
                 starts_tx,
                 lock_timeout,
-            } => (
-                nowait,
-                starts_tx,
-                lock_timeout.map(LocalOrSession::Session),
-            ),
+            } => (nowait, starts_tx, lock_timeout.map(LocalOrSession::Session)),
             BatchClass::SetLocal { lock_timeout, .. } => {
                 (false, false, lock_timeout.map(LocalOrSession::Local))
             }
@@ -474,9 +628,9 @@ impl Client {
                 let primary_has_open_tx = self.gateway.committed_vfs.lock().unwrap().is_some();
                 if nowait && primary_has_open_tx {
                     self.state("Running");
-                    return Ok(self.fail_lock_unavailable(
-                        "could not obtain lock on row in relation",
-                    ));
+                    return Ok(
+                        self.fail_lock_unavailable("could not obtain lock on row in relation")
+                    );
                 }
                 self.state("Queued");
                 if let Some(ms) = self.effective_lock_timeout()
@@ -490,9 +644,8 @@ impl Client {
                     {
                         Ok(guard) => guard,
                         Err(_) => {
-                            return Ok(self.fail_lock_unavailable(
-                                "canceling statement due to lock timeout",
-                            ));
+                            return Ok(self
+                                .fail_lock_unavailable("canceling statement due to lock timeout"));
                         }
                     }
                 } else {
@@ -593,14 +746,17 @@ impl Client {
                 ));
             }
             let (_, backend) = reader_guard.as_mut().unwrap();
-            if backend.prepare_for_client(id, &settings, &plans, false).is_err() {
+            if backend
+                .prepare_for_client(id, &settings, &plans, false)
+                .is_err()
+            {
                 *reader_guard = None;
                 return Ok((reader_guard, SnapshotOutcome::FallbackToPrimary { plans }));
             }
             // Enforce read-only at statement level too.
-            let _ = backend
-                .pg
-                .exec_protocol_raw(&encode_simple_query("SET default_transaction_read_only = on"));
+            let _ = backend.pg.exec_protocol_raw(&encode_simple_query(
+                "SET default_transaction_read_only = on",
+            ));
 
             let mut candidate_plans = plans.clone();
             match backend.run_batch(&req, &mut candidate_plans) {
@@ -757,7 +913,9 @@ impl Client {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis() as u64;
-            self.gateway.last_success_ms.store(now_ms, Ordering::Relaxed);
+            self.gateway
+                .last_success_ms
+                .store(now_ms, Ordering::Relaxed);
             match lt_update {
                 Some(LocalOrSession::Local(lt)) => self.tx_lock_timeout = Some(lt),
                 Some(LocalOrSession::Session(lt)) => self.session_lock_timeout = lt,

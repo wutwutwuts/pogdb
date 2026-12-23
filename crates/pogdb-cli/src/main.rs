@@ -340,6 +340,8 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
     let mut vfs = pogdb_vfs::MemVfs::new();
     vfs.load_pglite_data_file(&dir.join("pglite.data"))?;
     mount_extensions(&mut vfs, &dir)?;
+    // Project engines share immutable extension files. Capture before loading PGDATA.
+    let template = Arc::new(vfs.snapshot_clean());
     let workspace = paths.workspaces_dir().join("default");
     let storage = if ephemeral {
         None
@@ -363,67 +365,78 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
     let shadow_engine = engine.clone();
     let shadow_initdb = initdb_mod.clone();
     let shadow_pglite = pglite_mod.clone();
-    let shadow_dir = dir.clone();
+    let shadow_template = template.clone();
     let recover_engine = engine.clone();
     let recover_initdb = initdb_mod.clone();
     let recover_pglite = pglite_mod.clone();
-    let recover_dir = dir.clone();
+    let recover_template = template.clone();
     let recover_workspace = workspace.clone();
     let snap_engine = engine.clone();
     let snap_pglite = pglite_mod.clone();
-    let session = Arc::new(
-        pogdb_proxy::Gateway::new(session)
-            .with_snapshot_boot(Arc::new(move |vfs| {
-                pogdb_runtime::engine::PGliteSession::boot(&snap_engine, &snap_pglite, vfs)
-            }))
-            .with_shadow_boot(Arc::new(move || {
-                let mut vfs = pogdb_vfs::MemVfs::new();
-                vfs.load_pglite_data_file(&shadow_dir.join("pglite.data"))?;
-                mount_extensions(&mut vfs, &shadow_dir)?;
+    let boot: pogdb_proxy::WorkspaceBoot = Arc::new(move |path, restore| {
+        let storage = pogdb_vfs::Storage::open(path)?;
+        let mut vfs = template.snapshot_clean();
+        if !storage.load(&mut vfs)? {
+            anyhow::ensure!(!restore, "Missing snapshot");
+            vfs = pogdb_runtime::engine::run_initdb(&engine, &initdb_mod, &pglite_mod, vfs)?.0;
+            storage.save(&vfs)?;
+        }
+        let mut next = pogdb_runtime::engine::PGliteSession::boot(&engine, &pglite_mod, vfs)?;
+        if !restore {
+            next.attach_storage(storage);
+        }
+        Ok(next)
+    });
+    let session = pogdb_proxy::Gateway::new(session)
+        .with_snapshot_boot(Arc::new(move |vfs| {
+            pogdb_runtime::engine::PGliteSession::boot(&snap_engine, &snap_pglite, vfs)
+        }))
+        .with_shadow_boot(Arc::new(move || {
+            let vfs = shadow_template.snapshot_clean();
+            let vfs = pogdb_runtime::engine::run_initdb(
+                &shadow_engine,
+                &shadow_initdb,
+                &shadow_pglite,
+                vfs,
+            )?
+            .0;
+            pogdb_runtime::engine::PGliteSession::boot(&shadow_engine, &shadow_pglite, vfs)
+        }))
+        .with_recover_boot(Arc::new(move || {
+            let mut vfs = recover_template.snapshot_clean();
+            if ephemeral {
                 let vfs = pogdb_runtime::engine::run_initdb(
-                    &shadow_engine,
-                    &shadow_initdb,
-                    &shadow_pglite,
+                    &recover_engine,
+                    &recover_initdb,
+                    &recover_pglite,
                     vfs,
                 )?
                 .0;
-                pogdb_runtime::engine::PGliteSession::boot(&shadow_engine, &shadow_pglite, vfs)
-            }))
-            .with_recover_boot(Arc::new(move || {
-                let mut vfs = pogdb_vfs::MemVfs::new();
-                vfs.load_pglite_data_file(&recover_dir.join("pglite.data"))?;
-                mount_extensions(&mut vfs, &recover_dir)?;
-                if ephemeral {
-                    let vfs = pogdb_runtime::engine::run_initdb(
+                pogdb_runtime::engine::PGliteSession::boot(&recover_engine, &recover_pglite, vfs)
+            } else {
+                let storage = pogdb_vfs::Storage::open(&recover_workspace)?;
+                if !storage.load(&mut vfs)? {
+                    vfs = pogdb_runtime::engine::run_initdb(
                         &recover_engine,
                         &recover_initdb,
                         &recover_pglite,
                         vfs,
                     )?
                     .0;
-                    pogdb_runtime::engine::PGliteSession::boot(&recover_engine, &recover_pglite, vfs)
-                } else {
-                    let storage = pogdb_vfs::Storage::open(&recover_workspace)?;
-                    if !storage.load(&mut vfs)? {
-                        vfs = pogdb_runtime::engine::run_initdb(
-                            &recover_engine,
-                            &recover_initdb,
-                            &recover_pglite,
-                            vfs,
-                        )?
-                        .0;
-                        storage.save(&vfs)?;
-                    }
-                    let mut next = pogdb_runtime::engine::PGliteSession::boot(
-                        &recover_engine,
-                        &recover_pglite,
-                        vfs,
-                    )?;
-                    next.attach_storage(storage);
-                    Ok(next)
+                    storage.save(&vfs)?;
                 }
-            })),
-    );
+                let mut next = pogdb_runtime::engine::PGliteSession::boot(
+                    &recover_engine,
+                    &recover_pglite,
+                    vfs,
+                )?;
+                next.attach_storage(storage);
+                Ok(next)
+            }
+        }));
+    let session = Arc::new(if ephemeral { session } else {
+        session.with_catalog(paths.workspaces_dir(), boot.clone())
+    });
 
     let manager = pogdb_lan::Manager::new(session.clone(), config.clone(), paths.clone());
     let lan_host = manager.status(false)["host"]
@@ -445,22 +458,7 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
     web_state.admin = Some(Arc::new(tokio::sync::Mutex::new(pogdb_web::Admin::new(
         session.clone(),
         ephemeral,
-        Box::new(move |path, restore| {
-            let storage = pogdb_vfs::Storage::open(path)?;
-            let mut vfs = pogdb_vfs::MemVfs::new();
-            vfs.load_pglite_data_file(&dir.join("pglite.data"))?;
-            mount_extensions(&mut vfs, &dir)?;
-            if !storage.load(&mut vfs)? {
-                anyhow::ensure!(!restore, "Missing snapshot");
-                vfs = pogdb_runtime::engine::run_initdb(&engine, &initdb_mod, &pglite_mod, vfs)?.0;
-                storage.save(&vfs)?;
-            }
-            let mut next = pogdb_runtime::engine::PGliteSession::boot(&engine, &pglite_mod, vfs)?;
-            if !restore {
-                next.attach_storage(storage);
-            }
-            Ok(next)
-        }),
+        boot,
     ))));
     web_state.lan = Some(Arc::new(tokio::sync::Mutex::new(manager)));
     let data_label = if ephemeral {
@@ -468,7 +466,7 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
     } else {
         workspace.display().to_string()
     };
-    runtime.block_on(async move {
+    let result = runtime.block_on(async move {
         let pg = tokio::net::TcpListener::from_std(pg)?;
         let studio = tokio::net::TcpListener::from_std(studio)?;
         println!(
@@ -478,23 +476,49 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
             dim(&format!("{boot_ms} ms")),
         );
         println!();
-        tokio::try_join!(
-            pogdb_proxy::serve_listener(pg, session, |addr| {
-                print_kv(
-                    "postgres",
-                    &accent(&format!("postgresql://postgres@{addr}/postgres?sslmode=disable")),
-                );
-            }),
-            pogdb_web::serve_listener(studio, web_state, |addr| {
+        // The gateway owns Ctrl+C. Studio must not wait for another signal.
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let gateway = pogdb_proxy::serve_listener(pg, session, |addr| {
+            print_kv(
+                "postgres",
+                &accent(&format!(
+                    "postgresql://postgres@{addr}/postgres?sslmode=disable"
+                )),
+            );
+        });
+        let studio = pogdb_web::serve_listener_until(
+            studio,
+            web_state,
+            |addr| {
                 print_kv("studio", &format!("http://{addr}"));
                 print_kv("network", &format!("{lan_host} {}", dim("(private)")));
                 print_kv("data", &data_label);
                 println!();
-                println!("{}", dim("Local dev mode (no auth on loopback). Ctrl+C to stop."));
-            })
-        )?;
+                println!(
+                    "{}",
+                    dim("Local dev mode (no auth on loopback). Ctrl+C to stop.")
+                );
+            },
+            async move {
+                let _ = stopped.await;
+            },
+        );
+        tokio::pin!(studio);
+        tokio::select! {
+            result = gateway => result?,
+            result = &mut studio => return result,
+        }
+        let _ = stop.send(());
+        // A partial HTTP body can otherwise hold graceful shutdown open forever.
+        match tokio::time::timeout(std::time::Duration::from_secs(2), studio).await {
+            Ok(result) => result?,
+            Err(_) => eprintln!("Studio shutdown timed out, closing remaining connections"),
+        }
         Ok::<(), anyhow::Error>(())
-    })
+    });
+    // Bound the wait for blocking engine work after the listeners have stopped.
+    runtime.shutdown_timeout(std::time::Duration::from_secs(4));
+    result
 }
 
 fn ui(
@@ -752,14 +776,14 @@ fn lan(paths: &PogdbPaths, command: LanCommand) -> Result<()> {
         let ui = status["ui"].as_u64().unwrap_or(58008);
         let ip = status["ip"].as_str().unwrap_or("-");
         let sslmode = if tls { "verify-full" } else { "disable" };
-        let scheme = if tls { "https" } else { "http" };
+
         print_kv("ip", ip);
         print_kv("tls", if tls { "on" } else { "off" });
         print_kv(
             "postgres",
             &accent(&format!("postgresql://postgres@{host}:{pg}/postgres?sslmode={sslmode}")),
         );
-        print_kv("studio", &format!("{scheme}://{host}:{ui}"));
+        print_kv("studio", &format!("https://{host}:{ui}"));
         if let Some(pw) = status["password"].as_str() {
             print_kv("password", pw);
         }
@@ -789,11 +813,18 @@ fn mount_extensions(vfs: &mut pogdb_vfs::MemVfs, dir: &std::path::Path) -> Resul
                 continue;
             }
             let path = entry.path()?.to_string_lossy().replace('\\', "/");
+            if file.name == "postgis.tar.gz" && !matches!(path.as_str(),
+                "share/postgresql/extension/postgis.control" |
+                "share/postgresql/extension/postgis--3.6.2.sql" |
+                "lib/postgresql/postgis-3.so" | "share/proj/proj.db") {
+                continue;
+            }
             if path.starts_with("include/"){continue}
             anyhow::ensure!(
                 !path.contains("..")
                     && (path.starts_with("share/postgresql/extension/")
                         || path.starts_with("share/postgresql/tsearch_data/")
+                        || path == "share/proj/proj.db"
                         || path.starts_with("lib/postgresql/")),
                 "Unexpected extension path: {path}"
             );

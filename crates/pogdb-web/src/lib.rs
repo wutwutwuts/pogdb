@@ -105,12 +105,21 @@ pub async fn serve_listener(
     state: WebState,
     on_ready: impl FnOnce(SocketAddr),
 ) -> anyhow::Result<()> {
+    serve_listener_until(listener, state, on_ready, shutdown_signal()).await
+}
+
+pub async fn serve_listener_until(
+    listener: tokio::net::TcpListener,
+    state: WebState,
+    on_ready: impl FnOnce(SocketAddr),
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> anyhow::Result<()> {
     let local_addr = listener.local_addr()?;
     anyhow::ensure!(local_addr.ip().is_loopback(), "Studio requires loopback");
     on_ready(local_addr);
 
     axum::serve(listener, router(state))
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(shutdown)
         .await
         .context("Studio HTTP server exited with an error")?;
     Ok(())
@@ -132,7 +141,7 @@ async fn health(State(state): State<Arc<WebState>>) -> impl IntoResponse {
         pglite_version: pogdb_bundle::pglite_version(),
         postgres_version: pogdb_bundle::postgres_version(),
         artifacts_installed: pogdb_bundle::is_installed(&state.paths),
-        home: state.paths.root().display().to_string(),
+        home: if state.allow_remote { String::new() } else { state.paths.root().display().to_string() },
         studio_assets: embedded_asset_count(),
     };
     axum::Json(payload)
@@ -273,7 +282,11 @@ async fn activity(State(state): State<Arc<WebState>>, headers: axum::http::Heade
     };
     (
         [(header::CACHE_CONTROL, "no-store")],
-        axum::Json(manager.lock().await.activity()),
+        axum::Json(if state.allow_remote {
+            manager.lock().await.shared_activity()
+        } else {
+            manager.lock().await.activity()
+        }),
     )
         .into_response()
 }
@@ -386,7 +399,20 @@ async fn query(
         )
             .into_response();
     }
-    let mut client = manager.lock().await.studio_client();
+    if state.allow_remote && body.get("workspace").is_some() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut client = if let Some(db) = body["workspace"].as_str() {
+        match current.gateway.resolve_database(db.to_owned()).await {
+            Ok(Some(project)) => project.connect("Loopback".into(), "CLI".into()),
+            _ => return (StatusCode::BAD_REQUEST, "Cannot open workspace").into_response(),
+        }
+    } else {
+        let Some(client) = manager.lock().await.studio_client(state.allow_remote) else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        client
+    };
     drop(current);
     use pogdb_runtime::engine::{encode_simple_query, parse_backend_frames};
     let Ok(reply) = client.execute(encode_simple_query(sql)).await else {

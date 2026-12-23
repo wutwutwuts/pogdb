@@ -44,7 +44,61 @@ pogdb logs [--follow]
 pogdb doctor [--json] [--extract]
 ```
 
-Switching branches, restoring snapshots, and resetting require disconnecting active clients and stopping LAN sharing first.
+## Multiple projects on one port
+
+Start PogDB once and create each persistent workspace once. In another terminal run
+
+```powershell
+pogdb create hrcore
+pogdb create inventory
+pogdb url hrcore
+pogdb url inventory
+```
+
+Connect local apps simultaneously to `postgresql://postgres@127.0.0.1:6767/hrcore?sslmode=disable`
+and `postgresql://postgres@127.0.0.1:6767/inventory?sslmode=disable`.
+Each workspace has its own data, extensions, writer and transaction queue. A branch
+uses `/hrcore~feature`. Both `/postgres` and `/default` address the default workspace.
+Unknown local databases return SQLSTATE `3D000`.
+
+Direct SQL queries through the gateway report the workspace name in
+`current_database()` and `current_catalog`. Both `/postgres` and `/default` return
+`default`. A connection to `/hrcore~feature` returns `hrcore`. Temporary Prisma
+shadow databases use their own names.
+
+Direct queries also report the connection identity for `current_user`,
+`session_user`, `current_role` and `user`. LAN clients and remote Studio use
+the authenticated sharing username. Loopback clients supply a startup user
+without authentication. Local Studio and CLI use `postgres`. These names
+are for display and query compatibility only. They do not create PostgreSQL
+roles, enforce permissions, track role changes or provide row-level security.
+
+For discovery, simple and extended queries using `FROM pg_database` or
+`JOIN pg_catalog.pg_database` see persistent workspaces at parse time. LAN
+clients see only the shared workspace. Other rows use synthetic OIDs and
+inherit metadata from the local engine. Reprepare catalog queries after
+creating or removing a workspace. Stored routines, views and engine-internal
+queries can still report the physical name `postgres`. Doctor reports PGlite.
+
+Open a workspace in Studio to browse it or copy its URL. This leaves local
+connections on their original databases. LAN sharing exposes only the selected
+workspace. Stop sharing before changing that selection. Disconnect clients of
+the affected database before restore or reset.
+
+## PostGIS
+
+Install the core extension separately in each workspace through Studio's
+Extensions tab or run the following in the selected project's SQL editor.
+
+```sql
+CREATE EXTENSION IF NOT EXISTS postgis;
+SELECT PostGIS_Version(), ST_AsText(ST_Transform(ST_SetSRID(ST_Point(1, 2), 4326), 3857));
+```
+
+First use compiles a large WebAssembly module and can temporarily increase
+memory use and latency. The binary embeds the PostGIS 3.6.2 core module and
+PROJ database from `@electric-sql/pglite-postgis@0.2.17`. Raster, topology,
+and TIGER geocoder are excluded. See the [upstream license](third-party/pglite-postgis-LICENSE.txt).
 
 ## Studio & LAN sharing
 
@@ -62,7 +116,13 @@ pogdb lan off
 ```
 
 - Announces `<hostname>-pogdb.local` over mDNS (`_pogdb._tcp.local.`) with a UDP broadcast beacon fallback on port `53535`.
-- TLS is optional (off by default for local dev; `verify-full`, self-signed `.crt`, and SHA-256 fingerprint when enabled).
+- Shared Studio uses HTTPS on port 58008 even when PostgreSQL TLS is off.
+  HTTP links redirect to HTTPS. Use the IPv4 link if the machine name does
+  not resolve. A new self-signed certificate is created for each sharing
+  session. Compare its SHA-256 fingerprint with the host before signing in.
+  The local Studio stays at `http://127.0.0.1:58008`.
+- The PostgreSQL TLS toggle controls database connections only. Use
+  `verify-full` with the downloaded certificate when enabled.
 - Username defaults to `postgres` and can be changed; leaving password blank generates a random one.
 - Remote clients are blocked from `/api/lan` (`403 Forbidden`).
 
@@ -98,6 +158,7 @@ npm install --prefix target/portable-test --no-save pg@8
 $env:NODE_PATH = (Resolve-Path target/portable-test/node_modules).Path
 node tests/portable.cjs target/release/pogdb.exe
 node tests/pool.cjs target/release/pogdb.exe
+node tests/projects.cjs target/release/pogdb.exe
 node tests/compat.cjs target/release/pogdb.exe
 node tests/launch.cjs target/release/pogdb.exe
 node tests/lan.cjs target/release/pogdb.exe

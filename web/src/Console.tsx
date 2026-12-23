@@ -7,7 +7,7 @@ import {Tools,manage,catalog,id,run,pages,type Status} from './Tools'
 import {X,Table2} from 'lucide-react'
 import './console.css'
 
-type Client={id:number;address:string;app:string;state:string;seconds:number;queries:number}
+type Client={id:number;database:string;address:string;app:string;state:string;seconds:number;queries:number}
 type Data={seconds:number;clients:Client[];pg_port:number;pid:number;version:string;postgres_version:string;pglite_version:string;home:string}
 type Result={columns:string[];rows:(string|null)[][];commands:string[]}
 function duration(s:number){
@@ -41,7 +41,7 @@ function Query({revision,refresh}:{revision:number;refresh:()=>void}){
  </section>
 }
 
-export function Console(){
+export function Console({remote=false}:{remote?:boolean}){
  const [route,setRoute]=useState(location.hash.slice(2)||'overview')
  const [tabs,setTabs]=useState<string[]>(['overview'])
  const [status,setStatus]=useState<Status>()
@@ -52,7 +52,8 @@ export function Console(){
  const [treeCycle,refreshTree]=useState(0)
  const [screen,encoded]=route.split('?')
  const relation=encoded?new URLSearchParams(encoded).get('table')??'':''
- const items=[['overview','Activity',Activity],['sql','SQL editor',SquareTerminal],...pages,['lan','LAN sharing',Radio]] as const
+ const allItems=[['overview','Activity',Activity],['sql','SQL editor',SquareTerminal],...pages,['lan','LAN sharing',Radio]] as const
+ const items=allItems.filter(([key])=>!remote||['overview','sql','schema','data','extensions','transfer','migrations'].includes(key))
  const page=items.some(p=>p[0]===screen)?screen:'overview'
  function title(key:string){
   const [k,params]=key.split('?')
@@ -66,6 +67,7 @@ export function Console(){
  useEffect(()=>{
   let live=true
   manage().then(s=>{if(live)setStatus(s)}).catch(e=>warn(String(e)))
+  if(remote)return ()=>{live=false}
   function refresh(){void get('lan').then(r=>{if(live)setLan({enabled:r.enabled,mdnsName:r.host.slice(0,-6)})}).catch(()=>{})}
   refresh();const timer=setInterval(refresh,4000)
   window.addEventListener('lanchange',refresh)
@@ -113,17 +115,18 @@ export function Console(){
   return ()=>{live=false;window.clearTimeout(timer)}
  },[paused,cycle])
  const rows=data?.clients??[]
- const visible=rows.filter(c=>(state==='All states'||state===c.state)&&[c.app,c.address,c.id].join(' ').toLowerCase().includes(filter.toLowerCase()))
- const url=data?'postgresql://postgres@127.0.0.1:'+data.pg_port+'/postgres?sslmode=disable':''
+ const visible=rows.filter(c=>(state==='All states'||state===c.state)&&[c.database,c.app,c.address,c.id].join(' ').toLowerCase().includes(filter.toLowerCase()))
+ const database=status ? status.workspace+(status.branch==='main'?'':'~'+status.branch) : 'postgres'
+ const url=data?'postgresql://postgres@127.0.0.1:'+data.pg_port+'/'+database+'?sslmode=disable':''
 
  return <div className="console">
   <header className="bar"><div className="brand"><img src="/favicon.svg" alt="" width="24"/>pogdb <span>Studio</span></div>
   <button className="details" aria-expanded={details} onClick={()=>setDetails(!details)}>Browse</button>
   <nav>{tabs.map(t=><div key={t} className={route===t?'chosen':''}><a href={'#/'+t} aria-current={route===t?'page':undefined}>{title(t)}</a>{t!=='overview'&&<button aria-label={'Close '+title(t)} onClick={()=>close(t)}><X/></button>}</div>)}</nav>
-  <div className="push">{data&&<CopyButton showLabel text={url} label="Copy URL"/>}</div></header>
+  <div className="push">{data&&!remote&&<CopyButton showLabel text={url} label="Copy URL"/>}</div></header>
   <div className="body">
    <aside className={details?"expanded":""}>
-    <div className="machine"><Monitor/><strong>{lan.mdnsName?lan.mdnsName+'.local':'Local machine'}</strong></div>
+    <div className="machine"><Monitor/><strong>{remote?location.hostname:lan.mdnsName?lan.mdnsName+'.local':'Local machine'}</strong></div>
     <div className="health"><span className={'dot '+(offline?'down':'')}/>{offline?'Disconnected':!data?'Connecting…':paused?'Polling paused':'Running'}</div>
     <div className="tree">
     {items.slice(0,2).map(([key,label,Icon])=><a key={key} href={'#/'+key} className={page===key?'selected':''}><Icon/>{label}</a>)}
@@ -141,18 +144,18 @@ export function Console(){
    </aside>
    <main>
    {problem&&<p role="alert">{problem}</p>}
-   {page==='overview'&&data&&<div className="machineinfo"><span><i className="dot"/>PostgreSQL {data.postgres_version}</span><span>127.0.0.1:{data.pg_port}</span><span>PID {data.pid}</span><span>Uptime {duration(data.seconds)}</span><a href="#/lan">LAN {lan.enabled?'on':'off'}</a></div>}
+   {page==='overview'&&data&&<div className="machineinfo"><span><i className="dot"/>PostgreSQL {data.postgres_version}</span><span>{remote?location.hostname:'127.0.0.1'}:{data.pg_port}</span><span>PID {data.pid}</span><span>Uptime {duration(data.seconds)}</span>{!remote&&<a href="#/lan">LAN {lan.enabled?'on':'off'}</a>}</div>}
    {status&&pages.some(p=>p[0]===page)&&<Tools key={route+status.revision} relation={relation} page={page} status={status} update={update}/>}
 
-    {offline&&<p role="alert">Cannot reach the local daemon. Check that pogdb is running. Displayed data may be stale.</p>}
+    {offline&&<p role="alert">Cannot reach PogDB. Check that pogdb is running. Displayed data may be stale.</p>}
     {page==='overview'&&<section className="activity">
      <div className="tools"><h1>Connections <span>{rows.length}</span></h1>
       <button className="push" onClick={()=>setPaused(!paused)}>{paused?<Play/>:<Pause/>}{paused?'Resume':'Pause'}</button>
       <button aria-label="Refresh" title="Refresh now" onClick={()=>setCycle(c=>c+1)}><RefreshCw/></button></div>
      <div className="tools filters"><label><Search/><input aria-label="Filter connections" placeholder="Filter connections" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
       <select aria-label="Connection state" value={state} onChange={e=>setState(e.target.value)}>{['All states','Running','Idle','In transaction','Failed transaction','Queued','Extended query'].map(v=><option key={v}>{v}</option>)}</select></div>
-     <div className="gridscroll"><table><thead><tr>{['ID','Application','Client address','State','Batches','Connected for'].map(v=><th key={v}>{v}</th>)}</tr></thead>
-      <tbody>{visible.map(c=><tr key={c.id}><td>{c.id}</td><td>{c.app||'Unnamed client'}</td><td>{c.address}</td><td><span className="dot" data-state={c.state}/>{c.state}</td><td>{c.queries}</td><td>{duration(c.seconds)}</td></tr>)}</tbody></table>
+     <div className="gridscroll"><table><thead><tr>{['ID','Database','Application','Client address','State','Batches','Connected for'].map(v=><th key={v}>{v}</th>)}</tr></thead>
+      <tbody>{visible.map(c=><tr key={c.id}><td>{c.id}</td><td>{c.database}</td><td>{c.app||'Unnamed client'}</td><td>{c.address}</td><td><span className="dot" data-state={c.state}/>{c.state}</td><td>{c.queries}</td><td>{duration(c.seconds)}</td></tr>)}</tbody></table>
       {!visible.length&&<div className="empty"><Cable/><strong>{!data?'Waiting for pogdb':rows.length?'No matching connections':'No clients connected'}</strong>
       {data&&!rows.length&&<><p>Connect your app or open a session in psql.</p><div><code>psql -h 127.0.0.1 -p {data.pg_port} -U postgres</code><CopyButton text={'psql -h 127.0.0.1 -p '+data.pg_port+' -U postgres'}/></div></>}
       {rows.length>0&&<button onClick={()=>{setState('All states');setFilter('')}}>Clear filters</button>}</div>}

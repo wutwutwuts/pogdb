@@ -322,9 +322,7 @@ pub fn parse_pg_duration_ms(raw: &str) -> Option<u64> {
     if s.is_empty() {
         return None;
     }
-    let split = s
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(s.len());
+    let split = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
     let num: u64 = s[..split].parse().ok()?;
     let unit = s[split..].trim().to_ascii_lowercase();
     let ms = match unit.as_str() {
@@ -414,13 +412,32 @@ fn is_pure_read_stmt(toks: &[Token]) -> bool {
 }
 
 fn lex_statements(sql: &str) -> Vec<(String, Vec<Token>)> {
+    let mut stmt_start = 0;
+    let mut tokens = Vec::new();
+    let mut out = Vec::new();
+    scan(sql, |start, end, token| {
+        if token == Token::Punct(';') {
+            out.push((
+                sql[stmt_start..start].to_owned(),
+                std::mem::take(&mut tokens),
+            ));
+            stmt_start = end;
+        } else {
+            tokens.push(token);
+        }
+    });
+    if !tokens.is_empty() {
+        out.push((sql[stmt_start..].to_owned(), tokens));
+    }
+    out
+}
+
+pub(crate) mod logical;
+
+fn scan(sql: &str, mut emit: impl FnMut(usize, usize, Token)) {
     let bytes = sql.as_bytes();
     let len = bytes.len();
-    let mut i = 0usize;
-    let mut stmt_start = 0usize;
-    let mut cur_tokens: Vec<Token> = Vec::new();
-    let mut out: Vec<(String, Vec<Token>)> = Vec::new();
-
+    let mut i = 0;
     while i < len {
         let b = bytes[i];
         // Whitespace
@@ -431,7 +448,7 @@ fn lex_statements(sql: &str) -> Vec<(String, Vec<Token>)> {
         // Line comment `-- ...`
         if b == b'-' && bytes.get(i + 1) == Some(&b'-') {
             i += 2;
-            while i < len && bytes[i] != b'\n' {
+            while i < len && bytes[i] != b'\n' && bytes[i] != b'\r' {
                 i += 1;
             }
             continue;
@@ -453,10 +470,9 @@ fn lex_statements(sql: &str) -> Vec<(String, Vec<Token>)> {
             }
             continue;
         }
+        let start = i;
         // Escape string literal E'...' or standard '...'
-        if b == b'\''
-            || ((b == b'e' || b == b'E') && bytes.get(i + 1) == Some(&b'\''))
-        {
+        if b == b'\'' || ((b == b'e' || b == b'E') && bytes.get(i + 1) == Some(&b'\'')) {
             let escaped = b != b'\'';
             if escaped {
                 i += 1;
@@ -467,8 +483,9 @@ fn lex_statements(sql: &str) -> Vec<(String, Vec<Token>)> {
                 if escaped && bytes[i] == b'\\' {
                     i += 1;
                     if i < len {
-                        lit.push(bytes[i] as char);
-                        i += 1;
+                        let ch = sql[i..].chars().next().unwrap();
+                        lit.push(ch);
+                        i += ch.len_utf8();
                     }
                     continue;
                 }
@@ -485,7 +502,7 @@ fn lex_statements(sql: &str) -> Vec<(String, Vec<Token>)> {
                 lit.push(ch);
                 i += ch.len_utf8();
             }
-            cur_tokens.push(Token::Literal(lit));
+            emit(start, i, Token::Literal(lit));
             continue;
         }
         // Double-quoted identifier "..."
@@ -506,14 +523,12 @@ fn lex_statements(sql: &str) -> Vec<(String, Vec<Token>)> {
                 ident.push(ch);
                 i += ch.len_utf8();
             }
-            cur_tokens.push(Token::QuotedIdent(ident));
+            emit(start, i, Token::QuotedIdent(ident));
             continue;
         }
         // Dollar-quoted string `$tag$...$tag$` (not `$1` parameter!)
         if b == b'$'
-            && !bytes
-                .get(i + 1)
-                .is_some_and(u8::is_ascii_digit)
+            && !bytes.get(i + 1).is_some_and(u8::is_ascii_digit)
             && let Some(tag_end) = find_dollar_tag(&bytes[i..])
         {
             let tag = &sql[i..i + tag_end];
@@ -521,44 +536,34 @@ fn lex_statements(sql: &str) -> Vec<(String, Vec<Token>)> {
             if let Some(close_rel) = sql[i..].find(tag) {
                 let lit = sql[i..i + close_rel].to_owned();
                 i += close_rel + tag.len();
-                cur_tokens.push(Token::Literal(lit));
+                emit(start, i, Token::Literal(lit));
             } else {
                 let lit = sql[i..].to_owned();
                 i = len;
-                cur_tokens.push(Token::Literal(lit));
+                emit(start, i, Token::Literal(lit));
             }
-            continue;
-        }
-        // Statement separator `;`
-        if b == b';' {
-            let raw = sql[stmt_start..i].to_owned();
-            out.push((raw, std::mem::take(&mut cur_tokens)));
-            i += 1;
-            stmt_start = i;
             continue;
         }
         // Word / keyword / parameter ($1) / number
-        if b.is_ascii_alphanumeric() || b == b'_' || b == b'$' {
+        if !b.is_ascii() || b.is_ascii_alphanumeric() || b == b'_' || b == b'$' {
             let start = i;
             i += 1;
             while i < len
-                && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_' || bytes[i] == b'$')
+                && (!bytes[i].is_ascii()
+                    || bytes[i].is_ascii_alphanumeric()
+                    || bytes[i] == b'_'
+                    || bytes[i] == b'$')
             {
                 i += 1;
             }
-            cur_tokens.push(Token::Word(sql[start..i].to_ascii_uppercase()));
+            emit(start, i, Token::Word(sql[start..i].to_ascii_uppercase()));
             continue;
         }
         // Single-char punctuation
         let ch = sql[i..].chars().next().unwrap_or('\0');
-        cur_tokens.push(Token::Punct(ch));
         i += ch.len_utf8();
+        emit(start, i, Token::Punct(ch));
     }
-
-    if !cur_tokens.is_empty() {
-        out.push((sql[stmt_start..].to_owned(), cur_tokens));
-    }
-    out
 }
 
 fn find_dollar_tag(bytes: &[u8]) -> Option<usize> {
@@ -571,7 +576,7 @@ fn find_dollar_tag(bytes: &[u8]) -> Option<usize> {
         if c == b'$' {
             return Some(j + 1);
         }
-        if !(c.is_ascii_alphanumeric() || c == b'_') {
+        if c.is_ascii() && !(c.is_ascii_alphanumeric() || c == b'_') {
             return None;
         }
         j += 1;

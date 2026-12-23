@@ -36,6 +36,9 @@ struct ArtifactFile {
     archive_path: String,
     sha256: String,
     size: u64,
+    source: Option<String>,
+    source_sha256: Option<String>,
+    source_size: Option<u64>,
 }
 
 fn main() {
@@ -79,32 +82,29 @@ fn main() {
                 cache_dir.display()
             );
         }
-        let tarball = cache_dir.join(format!("pglite-{}.tgz", manifest.pglite_version));
-        if !is_valid(&tarball, &manifest.source_sha256, manifest.source_size) {
-            eprintln!(
-                "pogdb-bundle: downloading {} (first build only)",
-                manifest.source
-            );
-            download(&manifest.source, &tarball)
-                .unwrap_or_else(|err| panic!("failed to download {}: {err}", manifest.source));
-            let (actual, actual_size) = sha256_file(&tarball).expect("hash downloaded tarball");
-            assert_eq!(
-                actual, manifest.source_sha256,
-                "sha256 mismatch for downloaded {}",
-                manifest.source
-            );
-            assert_eq!(
-                actual_size, manifest.source_size,
-                "size mismatch for downloaded {}",
-                manifest.source
-            );
+        for file in missing {
+            let (url, hash, size, archive) = match &file.source {
+                Some(url) => (
+                    url,
+                    file.source_sha256.as_ref().unwrap(),
+                    file.source_size.unwrap(),
+                    format!("{}.tgz", file.name),
+                ),
+                None => (
+                    &manifest.source,
+                    &manifest.source_sha256,
+                    manifest.source_size,
+                    format!("pglite-{}.tgz", manifest.pglite_version),
+                ),
+            };
+            let tarball = cache_dir.join(archive);
+            if !is_valid(&tarball, hash, size) {
+                download(url, &tarball)
+                    .unwrap_or_else(|err| panic!("failed to download {url}: {err}"));
+                assert!(is_valid(&tarball, hash, size), "invalid archive {url}");
+            }
+            extract_missing(&tarball, file, &cache_dir).expect("extract verified artifact");
         }
-        extract_missing(&tarball, &manifest, &cache_dir).unwrap_or_else(|err| {
-            panic!(
-                "failed to extract artifacts from {}: {err}",
-                tarball.display()
-            )
-        });
     }
 
     let mut generated = String::from("pub(crate) static EMBEDDED: &[EmbeddedFile] = &[\n");
@@ -195,7 +195,11 @@ fn download(url: &str, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn extract_missing(tarball: &Path, manifest: &Manifest, cache_dir: &Path) -> Result<(), String> {
+fn extract_missing(
+    tarball: &Path,
+    expected: &ArtifactFile,
+    cache_dir: &Path,
+) -> Result<(), String> {
     let file = File::open(tarball).map_err(|err| err.to_string())?;
     let mut archive = tar::Archive::new(GzDecoder::new(file));
     let entries = archive.entries().map_err(|err| err.to_string())?;
@@ -206,7 +210,7 @@ fn extract_missing(tarball: &Path, manifest: &Manifest, cache_dir: &Path) -> Res
             .map_err(|err| err.to_string())?
             .to_string_lossy()
             .replace('\\', "/");
-        let Some(expected) = manifest.files.iter().find(|file| file.archive_path == path) else {
+        if expected.archive_path != path {
             continue;
         };
         let mut bytes = Vec::with_capacity(expected.size as usize);
@@ -232,15 +236,7 @@ fn extract_missing(tarball: &Path, manifest: &Manifest, cache_dir: &Path) -> Res
             fs::remove_file(&target).map_err(|err| err.to_string())?;
         }
         fs::rename(&partial, &target).map_err(|err| err.to_string())?;
+        return Ok(());
     }
-    for file in &manifest.files {
-        let target = cache_dir.join(&file.name);
-        if !is_valid(&target, &file.sha256, file.size) {
-            return Err(format!(
-                "archive did not contain a valid `{}` (expected {})",
-                file.archive_path, file.name
-            ));
-        }
-    }
-    Ok(())
+    Err(format!("missing {}", expected.archive_path))
 }

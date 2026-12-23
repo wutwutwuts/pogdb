@@ -204,6 +204,7 @@ pub fn create(
 ) -> Result<()> {
     let config = Config::load(&paths.config_file())?;
     let name = ws::validate_label(name)?;
+    ensure!(name != "postgres", "postgres is an alias for default");
     if let Some(label) = from_snapshot {
         let label = ws::validate_label(label)?;
         let src = ws::snapshot_dir(paths, "default", "main", &label);
@@ -247,7 +248,7 @@ pub fn restore(paths: &PogdbPaths, name: &str, label: &str) -> Result<()> {
     let config = Config::load(&paths.config_file())?;
     let name = ws::validate_label(name)?;
     let label = ws::validate_label(label)?;
-    require_daemon(&config, "manage", &json!({"action":"restore","name":label}), 60)?;
+    require_daemon(&config, "manage", &json!({"action":"restore","workspace":name,"name":label}), 60)?;
     print_kv("restored", &format!("{}  {}", accent(&label), dim(&name)));
     Ok(())
 }
@@ -278,7 +279,7 @@ pub fn branch(paths: &PogdbPaths, name: &str, branch: &str, from: Option<&str>) 
 pub fn reset(paths: &PogdbPaths, name: &str, hard: bool) -> Result<()> {
     let config = Config::load(&paths.config_file())?;
     let name = ws::validate_label(name)?;
-    require_daemon(&config, "manage", &json!({"action":"reset","hard":hard}), 60)?;
+    require_daemon(&config, "manage", &json!({"action":"reset","workspace":name,"hard":hard}), 60)?;
     let mode = if hard { "hard reset" } else { "reset (safety snapshot saved)" };
     print_kv("reset", &format!("{}  {}", accent(&name), dim(mode)));
     Ok(())
@@ -305,7 +306,7 @@ pub fn rm(paths: &PogdbPaths, name: &str, force: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn sql(paths: &PogdbPaths, _name: &str, query: Option<String>, file: Option<String>) -> Result<()> {
+pub fn sql(paths: &PogdbPaths, name: &str, query: Option<String>, file: Option<String>) -> Result<()> {
     let config = Config::load(&paths.config_file())?;
     let text = match (query, file) {
         (Some(q), None) => q,
@@ -321,7 +322,7 @@ pub fn sql(paths: &PogdbPaths, _name: &str, query: Option<String>, file: Option<
     };
     let status = require_daemon(&config, "manage", &json!({"action":"status"}), 3)?;
     let revision = status["revision"].as_u64();
-    let result = require_daemon(&config, "query", &json!({"sql": text, "revision": revision}), 60)?;
+    let result = require_daemon(&config, "query", &json!({"sql": text, "workspace": name, "revision": revision}), 60)?;
     print_query_result(&result);
     Ok(())
 }
@@ -351,7 +352,7 @@ pub fn shell(paths: &PogdbPaths, name: &str) -> Result<()> {
         if matches!(trimmed, "\\q" | "exit" | "quit") {
             break;
         }
-        match require_daemon(&config, "query", &json!({"sql": trimmed, "revision": revision}), 60) {
+        match require_daemon(&config, "query", &json!({"sql": trimmed, "workspace": name, "revision": revision}), 60) {
             Ok(result) => print_query_result(&result),
             Err(err) => eprintln!("{}", err_text(&format!("{err:#}"))),
         }

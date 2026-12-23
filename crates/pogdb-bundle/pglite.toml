@@ -114,3 +114,11 @@ name = "intarray.tar.gz"
 archive_path = "package/dist/intarray.tar.gz"
 sha256 = "c0818bc76d212bfa5c372e891b6547823987d29162d5af7273086831132a9b00"
 size = 15659
+[[files]]
+name = "postgis.tar.gz"
+archive_path = "package/dist/postgis.tar.gz"
+sha256 = "da00170464c3881358d605601654b97abdbe29fc1900933dfd5a18e02faced1f"
+size = 20204683
+source = "https://registry.npmjs.org/@electric-sql/pglite-postgis/-/pglite-postgis-0.2.17.tgz"
+source_sha256 = "87c2fa0b7fcb2db43389d250a824f5e03c9606d893f51af781877533d7db9d56"
+source_size = 20090810

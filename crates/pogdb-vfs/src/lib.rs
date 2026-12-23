@@ -62,7 +62,7 @@ pub const S_IFLNK: u32 = 0o120000;
 
 #[derive(Debug, Clone)]
 pub enum NodeKind {
-    File(Vec<u8>),
+    File(std::sync::Arc<Vec<u8>>),
     Dir,
     Symlink(String),
 }
@@ -343,7 +343,7 @@ impl MemVfs {
         let parent = parent_path(&norm).to_owned();
         self.mkdir_all(&parent);
         if let Some(node) = self.nodes.get_mut(&norm) {
-            node.kind = NodeKind::File(data);
+            node.kind = NodeKind::File(data.into());
         } else {
             let ino = self.alloc_ino();
             self.nodes.insert(
@@ -351,7 +351,7 @@ impl MemVfs {
                 Node {
                     ino,
                     mode: S_IFREG | 0o644,
-                    kind: NodeKind::File(data),
+                    kind: NodeKind::File(data.into()),
                 },
             );
         }
@@ -376,7 +376,7 @@ impl MemVfs {
             return Ok(Node {
                 ino: fd as u64 + 1_000_000,
                 mode: S_IFCHR | 0o666,
-                kind: NodeKind::File(Vec::new()),
+                kind: NodeKind::File(Default::default()),
             });
         }
         self.nodes.get(&file.path).cloned().ok_or(errno::ENOENT)
@@ -416,7 +416,7 @@ impl MemVfs {
                 Node {
                     ino,
                     mode: S_IFREG | (mode & 0o777 & !self.umask),
-                    kind: NodeKind::File(Vec::new()),
+                    kind: NodeKind::File(Default::default()),
                 },
             );
         } else if flags & oflags::O_CREAT != 0 && flags & oflags::O_EXCL != 0 {
@@ -436,7 +436,7 @@ impl MemVfs {
                 ..
             }) = self.nodes.get_mut(&norm)
         {
-            data.clear();
+            *data = Default::default();
         }
 
         let fd = self.next_fd;
@@ -588,6 +588,7 @@ impl MemVfs {
         let NodeKind::File(ref mut file_data) = node.kind else {
             return Err(errno::EISDIR);
         };
+        let file_data = std::sync::Arc::make_mut(file_data);
         let off = offset as usize;
         let end = off + data.len();
         if end > file_data.len() {
@@ -629,7 +630,7 @@ impl MemVfs {
         let NodeKind::File(ref mut data) = node.kind else {
             return Err(errno::EISDIR);
         };
-        data.resize(size as usize, 0);
+        std::sync::Arc::make_mut(data).resize(size as usize, 0);
         Ok(())
     }
 
@@ -802,6 +803,18 @@ fn parent_path(norm: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_writes_are_private() {
+        let mut original = MemVfs::new();
+        original.write_file("/file", b"abc".to_vec());
+        let mut copy = original.snapshot_clean();
+        let fd = copy.open(-100, "/file", 2, 0o600).unwrap();
+        copy.pwrite(fd, 1, b"z").unwrap();
+        copy.ftruncate(fd, 2).unwrap();
+        assert_eq!(copy.read_file("/file").unwrap(), b"az");
+        assert_eq!(original.read_file("/file").unwrap(), b"abc");
+    }
 
     #[test]
     fn snapshot_clean_strips_postmaster_pid_and_resets_fds() {

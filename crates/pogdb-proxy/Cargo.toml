@@ -12,3 +12,4 @@ pogdb-vfs.workspace = true
 tokio = { workspace = true, features = ["time"] }
 subtle = "2"
 serde_json.workspace = true
+pogdb-workspace.workspace = true

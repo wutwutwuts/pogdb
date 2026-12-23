@@ -94,19 +94,12 @@ export function LanScreen() {
       </Panel>
       <Panel title={s.enabled?'Access details':'Network access'} description="Anyone with the password has full database access and uses the same transaction queue.">
         {s.enabled ? <>
-          {s.tls ? <>
-            <p className="text-sm text-ink-2">Sign in as <code className="text-ink">{s.user}</code>. Share the certificate and password privately. Verify the certificate before signing in to Studio.</p>
-            {s.fingerprint && <Value label="SHA-256 fingerprint" text={s.fingerprint}/>}
-            <div className="my-4 flex flex-wrap items-center gap-3">
-              {s.certificate && <a className="text-sm underline" download={s.host+'.crt'} href={'data:application/x-pem-file;charset=utf-8,'+encodeURIComponent(s.certificate)}>Download certificate</a>}
-              <Button disabled={busy} onClick={()=>s.password?setStatus({...s,password:null}):void change('credentials')}>{s.password?'Hide password':'Show password'}</Button>
-            </div>
-          </> : <>
-            <p className="text-sm text-ink-2">TLS is off for easy development on a trusted LAN. Sign in as <code className="text-ink">{s.user}</code> with the password below.</p>
-            <div className="my-4 flex flex-wrap items-center gap-3">
-              <Button disabled={busy} onClick={()=>s.password?setStatus({...s,password:null}):void change('credentials')}>{s.password?'Hide password':'Show password'}</Button>
-            </div>
-          </>}
+          <p className="text-sm text-ink-2">Studio uses a self-signed HTTPS certificate. Compare its SHA-256 fingerprint with the host before signing in as <code className="text-ink">{s.user}</code>. Use the IPv4 link if .local does not resolve.</p>
+          {s.fingerprint && <Value label="SHA-256 fingerprint" text={s.fingerprint}/>}
+          <div className="my-4 flex flex-wrap items-center gap-3">
+            {s.certificate && <a className="text-sm underline" download={s.host+'.crt'} href={'data:application/x-pem-file;charset=utf-8,'+encodeURIComponent(s.certificate)}>Download certificate</a>}
+            <Button disabled={busy} onClick={()=>s.password?setStatus({...s,password:null}):void change('credentials')}>{s.password?'Hide password':'Show password'}</Button>
+          </div>
           {s.password && <Value label="Password" text={s.password}/>}
           <Button variant="danger" icon={<WifiOff/>} disabled={busy} onClick={()=>void change('off')}>Stop sharing</Button>
         </> : <>
@@ -143,7 +136,7 @@ export function LanScreen() {
             <input type="checkbox" checked={useTls} onChange={e=>setUseTls(e.target.checked)}/>
             Enable TLS / SSL (optional — adds certificate check for untrusted Wi-Fi)
           </label>
-          <p className="my-4 text-sm text-ink-2">{selected?(useTls?'PostgreSQL and Studio will require TLS and your password.':'Quick dev mode: connects directly without a .crt file. Password is still required.'):'Connect to a private IPv4 network to share.'}</p>
+          <p className="my-4 text-sm text-ink-2">{selected?(useTls?'PostgreSQL and Studio will require TLS and your password.':'Studio uses HTTPS. PostgreSQL traffic and passwords are unencrypted.'):'Connect to a private IPv4 network to share.'}</p>
           <Button icon={<Radio/>} variant="primary" disabled={!selected||busy||draft!==undefined} onClick={()=>void change('on',{ip:selected,tls:useTls,user:customUser,password:customPass})}>Start sharing</Button>
           {draft!==undefined && <p className="mt-2 text-xs text-ink-3">Save or reset the hostname first.</p>}
         </>}

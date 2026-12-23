@@ -46,6 +46,7 @@ impl HostState {
             next_lib_handle: 1,
             temp_ret0: 0,
             env: vec![
+                ("PROJ_DATA".to_owned(), "/pglite/share/proj".to_owned()),
                 ("PGDATA".to_owned(), "/tmp/pglite/base".to_owned()),
                 ("PGDATABASE".to_owned(), "postgres".to_owned()),
                 ("PGUSER".to_owned(), "postgres".to_owned()),

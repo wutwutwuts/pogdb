@@ -9,7 +9,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 mod scheduler;
 pub mod sql;
-pub use scheduler::{Client, Gateway};
+pub use scheduler::{Client, Gateway, WorkspaceBoot};
 
 use anyhow::{Context, Result};
 
@@ -54,8 +54,16 @@ pub async fn serve_listener(
     );
     on_ready(local_addr);
 
+    // Keep the signal subscription alive across accepts.
+    let shutdown = tokio::signal::ctrl_c();
+    tokio::pin!(shutdown);
     loop {
         tokio::select! {
+            biased;
+            result = &mut shutdown => {
+                result.context("failed to listen for Ctrl+C")?;
+                break;
+            }
             accept = listener.accept() => {
                 let (stream, _peer) = accept?;
                 let _ = stream.set_nodelay(true);
@@ -65,9 +73,6 @@ pub async fn serve_listener(
                         eprintln!("Postgres connection closed: {err:#}");
                     }
                 });
-            }
-            _ = tokio::signal::ctrl_c() => {
-                break;
             }
         }
     }
@@ -140,8 +145,36 @@ pub async fn handle_client(
             let db_name = startup_param(b"database")
                 .map(|val| String::from_utf8_lossy(val).into_owned())
                 .unwrap_or_default();
-            let target = session.resolve_database(&db_name);
+            // LAN credentials grant access only to the explicitly shared project.
+            let route = if auth.is_some() {
+                Ok(Some(session.active()))
+            } else {
+                session.resolve_database(db_name).await
+            };
+            let target = match route {
+                Ok(Some(target)) => target,
+                failure => {
+                    let error: &[u8] = if let Err(err) = failure {
+                        eprintln!("Workspace startup failed: {err:#}");
+                        b"SFATAL\0C58000\0MWorkspace could not be opened\0\0"
+                    } else {
+                        b"SFATAL\0C3D000\0MDatabase does not exist\0\0"
+                    };
+                    stream.write_u8(b'E').await?;
+                    stream.write_u32(4 + error.len() as u32).await?;
+                    stream.write_all(error).await?;
+                    return Ok(());
+                }
+            };
             client = target.connect(peer.to_string(), app);
+            if let Some((username, _)) = auth {
+                client.restrict_to_shared();
+                client.set_identity(username);
+            } else if let Some(user) = startup_param(b"user") {
+                let user = std::str::from_utf8(user)?;
+                anyhow::ensure!(user.len() <= 63, "Username exceeds PostgreSQL name length");
+                client.set_identity(user);
+            }
             let mut reply = build_startup_response();
             let end = reply.len() - 6;
             reply[end - 8..end - 4].copy_from_slice(&(client.id as u32).to_be_bytes());
@@ -191,7 +224,7 @@ pub async fn handle_client(
         // Route CREATE/DROP DATABASE to isolated ephemeral PGlite shadow instances
         // when configured (so `prisma migrate dev` works natively without an external
         // shadow DB). Otherwise fail fast with SQLSTATE 0A000.
-        if tag == b'Q'
+        if auth.is_none() && tag == b'Q'
             && batch.is_empty()
             && !client.holds_lease()
             && let Some(ddl) = parse_db_ddl(&payload)
@@ -216,7 +249,7 @@ pub async fn handle_client(
         // (it cannot yield between CopyInResponse and CopyData). Synthesize
         // CopyInResponse so the client streams CopyData until CopyDone, then
         // submit [Q, d..., c] atomically.
-        if tag == b'Q'
+        if auth.is_none() && tag == b'Q'
             && batch.is_empty()
             && let Some(copy_fmt) = parse_copy_from_stdin(&payload)
         {

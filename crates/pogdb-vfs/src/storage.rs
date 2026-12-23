@@ -65,7 +65,7 @@ impl Storage {
                 let mut data = Vec::new();
                 input.by_ref().take(size).read_to_end(&mut data)?;
                 ensure!(data.len() as u64 == size, "incomplete cluster file");
-                NodeKind::File(data)
+                NodeKind::File(data.into())
             } else if let Some(link) = link {
                 NodeKind::Symlink(link)
             } else {

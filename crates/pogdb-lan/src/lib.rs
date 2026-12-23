@@ -194,8 +194,16 @@ impl Manager {
             error: Default::default(),
         }
     }
-    pub fn studio_client(&self) -> pogdb_proxy::Client {
-        self.session.connect("Loopback".into(), "Studio".into())
+    pub fn studio_client(&self, remote: bool) -> Option<pogdb_proxy::Client> {
+        let mut client = self.session.active().connect("Loopback".into(), "Studio".into());
+        if remote {
+            client.restrict_to_shared();
+            client.set_identity(&self.active.as_ref()?.username);
+        }
+        Some(client)
+    }
+    pub fn shared_activity(&self) -> Value {
+        self.session.active().local_activity()
     }
     pub fn activity(&self) -> Value {
         self.session.activity()
@@ -323,7 +331,7 @@ impl Manager {
                 base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random)
             }
         };
-        let (tls, certificate, fingerprint) = if require_tls {
+        let (studio_tls, certificate, fingerprint) = {
             let cert = rcgen::generate_simple_self_signed(vec![host.clone(), ip.to_string()])?;
             let certificate = cert.cert.pem();
             let fingerprint = format!("{:x}", Sha256::digest(cert.cert.der()));
@@ -337,10 +345,24 @@ impl Manager {
                     .with_no_client_auth()
                     .with_single_cert(vec![cert.cert.der().clone()], key.into())?,
             ));
-            (Some(tls), Some(certificate), Some(fingerprint))
-        } else {
-            (None, None, None)
+            (tls, Some(certificate), Some(fingerprint))
         };
+        let tls = require_tls.then(|| studio_tls.clone());
+        // Never challenge for Basic credentials on a cleartext connection.
+        // Construct the redirect from known endpoints, not an arbitrary Host.
+        let redirect_host = host.clone();
+        let redirect = Router::new().fallback(axum::routing::get(move |req: Request| {
+            let authority = if req.headers().get("host").and_then(|h| h.to_str().ok())
+                == Some(&format!("{ip}:{ui_port}")) {
+                ip.to_string()
+            } else {
+                redirect_host.clone()
+            };
+            async move {
+                let path = req.uri().path_and_query().map_or("/", |v| v.as_str());
+                axum::response::Redirect::temporary(&format!("https://{authority}:{ui_port}{path}"))
+            }
+        }));
         let auth = format!("Basic {}", STANDARD.encode(format!("{username}:{password}")));
         let router = router.layer(middleware::from_fn(move |req: Request, next: Next| {
             let auth = auth.clone();
@@ -454,16 +476,22 @@ impl Manager {
                     result=web.accept(),if clients.len()<32=>{
                         let Ok((stream,peer))=result else{break "Studio listener stopped"};
                         if !matches!(peer.ip(),std::net::IpAddr::V4(v) if v.is_private()){continue;}
-                        let (tls,app)=(tls.clone(),router.clone());
+                        let (tls,app,redirect)=(studio_tls.clone(),router.clone(),redirect.clone());
                         clients.spawn(async move{
-                            let svc=hyper_util::service::TowerToHyperService::new(app);
-                            if let Some(tls)=tls{
-                                let stream=tokio::time::timeout(Duration::from_secs(10),tls.accept(stream)).await??;
+                            let mut hello = [0u8; 1];
+                            let timeout = Duration::from_secs(10);
+                            let n = tokio::time::timeout(timeout,stream.peek(&mut hello)).await??;
+                            if n == 0 { return Ok(()); }
+                            if hello[0] == 0x16 {
+                                let stream=tokio::time::timeout(timeout,tls.accept(stream)).await??;
+                                let svc=hyper_util::service::TowerToHyperService::new(app);
                                 hyper::server::conn::http1::Builder::new().serve_connection(
                                     hyper_util::rt::TokioIo::new(stream),svc).await?;
-                            }else{
-                                hyper::server::conn::http1::Builder::new().serve_connection(
-                                    hyper_util::rt::TokioIo::new(stream),svc).await?;
+                            } else {
+                                let svc=hyper_util::service::TowerToHyperService::new(redirect);
+                                tokio::time::timeout(timeout, hyper::server::conn::http1::Builder::new()
+                                    .keep_alive(false).serve_connection(
+                                    hyper_util::rt::TokioIo::new(stream),svc)).await??;
                             }
                             Ok(())
                         });
