@@ -254,7 +254,7 @@ impl Client {
                         ensure!(n >= 4 && n < rest.len(), "invalid frame");
                         let (frame, next) = rest.split_at(n + 1);
                         rest = next;
-                        backend.extended = !matches!(frame[0], b'Q' | b'S' | b'c' | b'f');
+                        backend.extended = !matches!(frame[0], b'Q' | b'S' | b'c' | b'f' | b'd');
                         let name = match frame[0] {
                             b'P' => &frame[5..],
                             b'C' if frame.get(5) == Some(&b'S') => &frame[6..],

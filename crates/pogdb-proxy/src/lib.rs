@@ -22,6 +22,7 @@ const PROTOCOL_V3: u32 = 196_608;
 /// (open transaction or unfinished Flush extended query). Prevents one stalled
 /// client from deadlocking the entire single-backend gateway.
 const LEASE_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const MAX_COPY_BYTES: usize = 256 * 1024 * 1024;
 
 /// Bind `addr` and serve Postgres wire clients until Ctrl-C.
 pub async fn serve(
@@ -210,6 +211,91 @@ pub async fn handle_client(
             continue;
         }
 
+        // PGlite executes COPY FROM STDIN synchronously inside one protocol call
+        // (it cannot yield between CopyInResponse and CopyData). Synthesize
+        // CopyInResponse so the client streams CopyData until CopyDone, then
+        // submit [Q, d..., c] atomically.
+        if tag == b'Q'
+            && batch.is_empty()
+            && let Some(copy_fmt) = parse_copy_from_stdin(&payload)
+        {
+            let mut copy_in = Vec::with_capacity(8);
+            copy_in.push(b'G');
+            copy_in.extend_from_slice(&7u32.to_be_bytes());
+            copy_in.push(copy_fmt);
+            copy_in.extend_from_slice(&0u16.to_be_bytes());
+            stream.write_all(&copy_in).await?;
+
+            let mut copy_batch = Vec::with_capacity(5 + payload.len());
+            copy_batch.push(tag);
+            copy_batch.extend_from_slice(&hdr[1..5]);
+            copy_batch.extend_from_slice(&payload);
+
+            let mut aborted = false;
+            loop {
+                if stream.read_exact(&mut hdr).await.is_err() {
+                    return Ok(());
+                }
+                let ctag = hdr[0];
+                let clen = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
+                if clen < 4 || copy_batch.len().saturating_add(clen + 1) > MAX_COPY_BYTES {
+                    let msg = error_and_ready("54000", "COPY FROM STDIN exceeded 256 MiB limit");
+                    stream.write_all(&msg).await?;
+                    aborted = true;
+                    break;
+                }
+                let mut cpayload = vec![0u8; clen - 4];
+                if !cpayload.is_empty() {
+                    stream.read_exact(&mut cpayload).await?;
+                }
+                if ctag == b'f' {
+                    let reason = cpayload
+                        .split(|b| *b == 0)
+                        .next()
+                        .map(|s| String::from_utf8_lossy(s).into_owned())
+                        .unwrap_or_else(|| "COPY failed".into());
+                    let msg = error_and_ready("57014", &reason);
+                    stream.write_all(&msg).await?;
+                    aborted = true;
+                    break;
+                }
+                copy_batch.push(ctag);
+                copy_batch.extend_from_slice(&hdr[1..5]);
+                copy_batch.extend_from_slice(&cpayload);
+                if ctag == b'c' {
+                    break;
+                }
+            }
+            if aborted {
+                continue;
+            }
+            let mut resp = client.execute(copy_batch).await?;
+            // Strip the duplicate CopyInResponse ('G') since we already sent one
+            // (it may appear after `CommandComplete("BEGIN")` in a multi-statement query).
+            let mut pos = 0;
+            while pos + 5 <= resp.len() {
+                let ftag = resp[pos];
+                let flen = u32::from_be_bytes([
+                    resp[pos + 1],
+                    resp[pos + 2],
+                    resp[pos + 3],
+                    resp[pos + 4],
+                ]) as usize;
+                if flen < 4 || pos + 1 + flen > resp.len() {
+                    break;
+                }
+                if ftag == b'G' {
+                    resp.drain(pos..pos + 1 + flen);
+                    break;
+                }
+                pos += 1 + flen;
+            }
+            if !resp.is_empty() {
+                stream.write_all(&resp).await?;
+            }
+            continue;
+        }
+
         batch.push(tag);
         batch.extend_from_slice(&hdr[1..5]);
         batch.extend_from_slice(&payload);
@@ -242,6 +328,21 @@ fn error_and_ready(code: &str, message: &str) -> Vec<u8> {
     out.extend_from_slice(&body);
     out.extend_from_slice(b"Z\0\0\0\x05I");
     out
+}
+
+fn parse_copy_from_stdin(payload: &[u8]) -> Option<u8> {
+    let raw = payload.split(|b| *b == 0).next()?;
+    let s = strip_leading_comments(std::str::from_utf8(raw).ok()?);
+    // Support both standalone `COPY ... FROM STDIN` and `BEGIN; COPY ... FROM STDIN`.
+    for stmt in s.split(';') {
+        let st = strip_leading_comments(stmt);
+        let lower = st.to_ascii_lowercase();
+        if lower.starts_with("copy ") && lower.contains("from stdin") {
+            let is_binary = lower.contains("format binary") || lower.contains(" binary");
+            return Some(if is_binary { 1 } else { 0 });
+        }
+    }
+    None
 }
 
 fn command_complete_and_ready(tag: &str) -> Vec<u8> {
@@ -378,6 +479,20 @@ mod tests {
         let resp = build_startup_response();
         assert_eq!(resp[0], b'R');
         assert_eq!(&resp[resp.len() - 6..], b"Z\0\0\0\x05I");
+    }
+
+    #[test]
+    fn parses_copy_from_stdin() {
+        assert_eq!(
+            parse_copy_from_stdin(b"COPY foo(a, b) FROM STDIN;\0"),
+            Some(0)
+        );
+        assert_eq!(
+            parse_copy_from_stdin(b"BEGIN; COPY foo FROM STDIN WITH (FORMAT binary);\0"),
+            Some(1)
+        );
+        assert_eq!(parse_copy_from_stdin(b"COPY foo TO STDOUT\0"), None);
+        assert_eq!(parse_copy_from_stdin(b"SELECT 1\0"), None);
     }
 
     #[test]

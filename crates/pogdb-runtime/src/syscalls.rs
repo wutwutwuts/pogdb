@@ -799,7 +799,26 @@ fn register_syscalls(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
     ))?;
     map_err(linker.func_wrap("env", "__syscall_fdatasync", |_fd: i32| -> i32 { 0 }))?;
     map_err(linker.func_wrap("env", "__syscall_fadvise64", |_f: i32, _o: i64, _l: i64, _a: i32| -> i32 { 0 }))?;
-    map_err(linker.func_wrap("env", "__syscall_fallocate", |_f: i32, _m: i32, _o: i64, _l: i64| -> i32 { 0 }))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_fallocate",
+        |mut caller: Caller<'_, HostState>, fd: i32, mode: i32, offset: i64, len: i64| -> i32 {
+            if mode == 0 && offset >= 0 && len > 0 {
+                let target = (offset as u64).saturating_add(len as u64);
+                let vfs = &mut caller.data_mut().vfs;
+                let cur = match vfs.fstat(fd) {
+                    Ok(node) => node.size(),
+                    Err(e) => return -e,
+                };
+                if target > cur {
+                    if let Err(e) = vfs.ftruncate(fd, target) {
+                        return -e;
+                    }
+                }
+            }
+            0
+        },
+    ))?;
     map_err(linker.func_wrap("env", "__syscall_fcntl64", |_fd: i32, _cmd: i32, _arg: i32| -> i32 { 0 }))?;
     map_err(linker.func_wrap("env", "__syscall_ioctl", |_fd: i32, _req: i32, _arg: i32| -> i32 { 0 }))?;
     map_err(linker.func_wrap("env", "__syscall_utimensat", |_d: i32, _p: i32, _t: i32, _f: i32| -> i32 { 0 }))?;
