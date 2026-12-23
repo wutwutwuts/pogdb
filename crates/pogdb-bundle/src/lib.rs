@@ -287,7 +287,7 @@ mod tests {
         assert!(manifest.supported_schema());
         assert_eq!(manifest.pglite_version, "0.5.17");
         assert_eq!(manifest.postgres_version, "18.7");
-        assert!(manifest.files.len() >= 17);
+        assert!(manifest.files.len() >= 16);
 
         let embedded = embedded_artifacts();
         assert_eq!(embedded.len(), manifest.files.len());

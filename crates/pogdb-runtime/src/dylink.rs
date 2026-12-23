@@ -225,14 +225,22 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
         if let Some(exported) = instance.get_global(&mut *caller, &sym) {
             let val = exported.get(&mut *caller);
             let _ = g.set(&mut *caller, val);
+        } else {
+            eprintln!("[dylink] missing self GOT.mem export {sym} in {path}");
         }
     }
 
-    if let Ok(relocs) = instance.get_typed_func::<(), ()>(&mut *caller, "__wasm_apply_data_relocs") {
-        let _ = relocs.call(&mut *caller, ());
+    if let Ok(relocs) = instance.get_typed_func::<(), ()>(&mut *caller, "__wasm_apply_data_relocs")
+        && let Err(err) = relocs.call(&mut *caller, ())
+    {
+        eprintln!("[dylink] __wasm_apply_data_relocs failed for {path}: {err:?}");
+        return 0;
     }
-    if let Ok(ctors) = instance.get_typed_func::<(), ()>(&mut *caller, "__wasm_call_ctors") {
-        let _ = ctors.call(&mut *caller, ());
+    if let Ok(ctors) = instance.get_typed_func::<(), ()>(&mut *caller, "__wasm_call_ctors")
+        && let Err(err) = ctors.call(&mut *caller, ())
+    {
+        eprintln!("[dylink] __wasm_call_ctors failed for {path}: {err:?}");
+        return 0;
     }
 
     let handle = dso_ptr;
