@@ -327,7 +327,13 @@ impl PGliteSession {
     pub fn exec_protocol_raw(&mut self, request: &[u8]) -> Result<Vec<u8>> {
         anyhow::ensure!(!self.failed, "backend failed, restart pogdb");
         self.failed = true;
-        let reply = self.execute(request)?;
+        // Interrupt any spinning WASM execution after 30s (300 * 100ms ticks) so
+        // the scheduler watchdog can recover the backend cleanly without force-kill.
+        const QUERY_EPOCH_DEADLINE: u64 = 300;
+        self.store.set_epoch_deadline(QUERY_EPOCH_DEADLINE);
+        let reply = self.execute(request);
+        self.store.set_epoch_deadline(u64::MAX / 2);
+        let reply = reply?;
         // A flushed WAL record is part of PGDATA even if PostgreSQL still
         // holds the corresponding heap page in shared buffers.
         if self.storage.is_some() && self.vfs().pgdata_written {
@@ -335,7 +341,10 @@ impl PGliteSession {
             let complete = matches!(request.first(), Some(b'Q' | b'c' | b'f'))
                 || request.ends_with(b"S\0\0\0\x04");
             if idle && complete {
-                let result = self.execute(&encode_simple_query("CHECKPOINT"))?;
+                self.store.set_epoch_deadline(QUERY_EPOCH_DEADLINE);
+                let result = self.execute(&encode_simple_query("CHECKPOINT"));
+                self.store.set_epoch_deadline(u64::MAX / 2);
+                let result = result?;
                 anyhow::ensure!(
                     result.ends_with(b"Z\0\0\0\x05I")
                         && parse_backend_frames(&result).iter()
@@ -344,7 +353,12 @@ impl PGliteSession {
                 );
             }
             if let Some(storage) = &self.storage {
+                let save_start = Instant::now();
                 storage.save(self.vfs())?;
+                let ms = save_start.elapsed().as_millis();
+                if ms > 1000 {
+                    eprintln!("pogdb: slow cluster.zst save ({ms} ms)");
+                }
             }
             self.store.data_mut().vfs.pgdata_written = false;
         }

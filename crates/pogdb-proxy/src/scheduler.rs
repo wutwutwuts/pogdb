@@ -36,6 +36,7 @@ pub struct Gateway {
     reader: Arc<Mutex<Option<(u64, Backend)>>>,
     committed_vfs: Arc<std::sync::Mutex<Option<(u64, Arc<MemVfs>)>>>,
     epoch: Arc<AtomicU64>,
+    last_success_ms: Arc<AtomicU64>,
     next: AtomicUsize,
     shadow_boot: Option<ShadowBoot>,
     recover_boot: Option<ShadowBoot>,
@@ -82,6 +83,7 @@ impl Gateway {
             reader: Arc::new(Mutex::new(None)),
             committed_vfs: Arc::new(std::sync::Mutex::new(None)),
             epoch: Arc::new(AtomicU64::new(1)),
+            last_success_ms: Arc::new(AtomicU64::new(0)),
             events: Default::default(),
             next: AtomicUsize::new(1),
             entries: Default::default(),
@@ -235,7 +237,12 @@ impl Gateway {
                 })
             })
             .collect();
-        serde_json::json!({"seconds": self.started.elapsed().as_secs(), "clients": rows})
+        let last_ok = self.last_success_ms.load(Ordering::Relaxed);
+        serde_json::json!({
+            "seconds": self.started.elapsed().as_secs(),
+            "last_success_ms": last_ok,
+            "clients": rows
+        })
     }
 
     pub fn connect(self: &Arc<Self>, address: String, app: String) -> Client {
@@ -746,6 +753,11 @@ impl Client {
             .iter()
             .any(|(tag, _)| *tag == 'E');
         if !had_error {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64;
+            self.gateway.last_success_ms.store(now_ms, Ordering::Relaxed);
             match lt_update {
                 Some(LocalOrSession::Local(lt)) => self.tx_lock_timeout = Some(lt),
                 Some(LocalOrSession::Session(lt)) => self.session_lock_timeout = lt,

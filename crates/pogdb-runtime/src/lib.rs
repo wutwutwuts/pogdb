@@ -26,13 +26,29 @@ pub struct ModuleInspection {
     pub exports: Vec<(String, String)>,
 }
 
-/// Create a Wasmtime `Engine` configured for PGlite modules.
+/// Tick interval for Wasmtime epoch interruption (used to abort hung WASM queries).
+pub const EPOCH_TICK_MS: u64 = 100;
+
+/// Create a Wasmtime `Engine` configured for PGlite modules with epoch interruption.
 pub fn create_engine() -> Result<Engine> {
     let mut cfg = WasmConfig::new();
     cfg.wasm_exceptions(true);
     cfg.wasm_function_references(true);
     cfg.wasm_gc(true);
-    Engine::new(&cfg).map_err(|err| anyhow!("failed to initialize Wasmtime engine: {err}"))
+    cfg.epoch_interruption(true);
+    let engine =
+        Engine::new(&cfg).map_err(|err| anyhow!("failed to initialize Wasmtime engine: {err}"))?;
+    let ticker_engine = engine.clone();
+    std::thread::Builder::new()
+        .name("pogdb-epoch-ticker".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(EPOCH_TICK_MS));
+                ticker_engine.increment_epoch();
+            }
+        })
+        .ok();
+    Ok(engine)
 }
 
 /// Compile a WASM file and return its imports/exports and compile duration.
@@ -78,6 +94,8 @@ pub fn instantiate_module(
     provide_memory: bool,
 ) -> Result<(Store<HostState>, wasmtime::Instance)> {
     let mut store = Store::new(engine, HostState::new(vfs));
+    // Unlimited deadline during instantiation / initdb; `exec_protocol_raw` tightens it per query.
+    store.set_epoch_deadline(u64::MAX / 2);
     let mut linker = Linker::new(engine);
     syscalls::register_all(&mut linker)?;
 
@@ -257,6 +275,24 @@ mod tests {
         assert!(
             frames.iter().any(|(t, _)| *t == 'Z'),
             "expected ReadyForQuery frame in response: {frames:?}"
+        );
+    }
+
+    #[test]
+    fn epoch_interruption_breaks_infinite_loop() {
+        let engine = create_engine().expect("engine");
+        let wat = r#"(module (func (export "spin") (loop br 0)))"#;
+        let module = Module::new(&engine, wat).expect("compile spin");
+        let mut store = Store::new(&engine, ());
+        store.set_epoch_deadline(3); // ~300ms
+        let inst = wasmtime::Instance::new(&mut store, &module, &[]).expect("instantiate");
+        let spin = inst
+            .get_typed_func::<(), ()>(&mut store, "spin")
+            .expect("spin");
+        let err = spin.call(&mut store, ()).expect_err("must interrupt");
+        assert!(
+            format!("{err:?}").to_lowercase().contains("interrupt"),
+            "unexpected error: {err:?}"
         );
     }
 }
