@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use anyhow::{Result, anyhow};
 use wasmtime::{
-    Caller, Engine, Extern, Global, GlobalType, ImportType, Instance, Linker, Module, Mutability,
-    Ref, Val, ValType,
+    Caller, Engine, Extern, ExternType, Func, Global, GlobalType, ImportType, Instance, Linker,
+    Module, Mutability, Ref, Val, ValType,
 };
 
 use crate::host::HostState;
@@ -154,14 +154,21 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
     linker.allow_shadowing(true);
     // Expose host `env::invoke_*` trampolines and syscalls to side modules (e.g. `plpgsql.so`).
     let _ = crate::syscalls::register_all(&mut linker);
+    // Side-module libc helpers not exported on the main instance (e.g. OpenSSL inside `pgcrypto.so`).
+    let _ = linker.func_wrap("env", "sleep", |secs: u32| -> u32 {
+        std::thread::sleep(std::time::Duration::from_secs(secs.min(5) as u64));
+        0
+    });
 
     // Prepare GOT / env imports required by the side module.
     let imports: Vec<ImportType<'_>> = module.imports().collect();
     let mut externs = Vec::with_capacity(imports.len());
     let mut pending_got_funcs: Vec<(String, Global)> = Vec::new();
+    let mut pending_got_mems: Vec<(String, Global)> = Vec::new();
     for imp in imports {
         let mod_name = imp.module();
         let name = imp.name();
+        let imp_ty = imp.ty();
         let resolved = resolve_import(
             &mut *caller,
             &main_inst,
@@ -172,7 +179,9 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
             table_base,
             mod_name,
             name,
+            &imp_ty,
             &mut pending_got_funcs,
+            &mut pending_got_mems,
         );
         match resolved {
             Ok(ext) => externs.push(ext),
@@ -209,6 +218,13 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
     for (sym, g) in pending_got_funcs {
         if let Some(&idx) = symbols.get(&sym) {
             let _ = g.set(&mut *caller, Val::I32(idx));
+        }
+    }
+    // Back-patch self-referencing GOT.mem slots (e.g. `global_engine_lock` in `pgcrypto.so`).
+    for (sym, g) in pending_got_mems {
+        if let Some(exported) = instance.get_global(&mut *caller, &sym) {
+            let val = exported.get(&mut *caller);
+            let _ = g.set(&mut *caller, val);
         }
     }
 
@@ -251,7 +267,9 @@ fn resolve_import(
     table_base: i32,
     mod_name: &str,
     name: &str,
+    imp_ty: &ExternType,
     pending_got_funcs: &mut Vec<(String, Global)>,
+    pending_got_mems: &mut Vec<(String, Global)>,
 ) -> Result<Extern> {
     if mod_name == "env" {
         match name {
@@ -282,6 +300,24 @@ fn resolve_import(
                 if let Ok(ext) = linker.get(&mut *caller, mod_name, name) {
                     return Ok(ext);
                 }
+                // Static libraries inside side modules (e.g. OpenSSL inside `pgcrypto.so`)
+                // import POSIX/socket/syslog stubs that PGlite never invokes at runtime.
+                if let ExternType::Func(ft) = imp_ty {
+                    let ret_err = is_errno_stub(name);
+                    let f = Func::new(&mut *caller, ft.clone(), move |_, _, results| {
+                        for r in results.iter_mut() {
+                            *r = match r {
+                                Val::I32(_) => Val::I32(if ret_err { -1 } else { 0 }),
+                                Val::I64(_) => Val::I64(if ret_err { -1 } else { 0 }),
+                                Val::F32(_) => Val::F32(0),
+                                Val::F64(_) => Val::F64(0),
+                                _ => Val::I32(0),
+                            };
+                        }
+                        Ok(())
+                    });
+                    return Ok(Extern::Func(f));
+                }
             }
         }
     } else if mod_name == "GOT.mem" {
@@ -295,6 +331,15 @@ fn resolve_import(
             .map_err(|e| anyhow!("{e}"))?;
             return Ok(Extern::Global(mut_g));
         }
+        // Self-referencing GOT.mem import exported by the side module itself; patch after instantiate.
+        let mut_g = Global::new(
+            &mut *caller,
+            GlobalType::new(ValType::I32, Mutability::Var),
+            Val::I32(0),
+        )
+        .map_err(|e| anyhow!("{e}"))?;
+        pending_got_mems.push((name.to_owned(), mut_g));
+        return Ok(Extern::Global(mut_g));
     } else if mod_name == "GOT.func" {
         if let Some(func) = main_inst.get_func(&mut *caller, name) {
             let idx = table
@@ -320,4 +365,29 @@ fn resolve_import(
     }
 
     Err(anyhow!("symbol not found on main instance"))
+}
+
+fn is_errno_stub(name: &str) -> bool {
+    matches!(
+        name,
+        "accept"
+            | "bind"
+            | "connect"
+            | "getsockname"
+            | "getsockopt"
+            | "listen"
+            | "recvfrom"
+            | "select"
+            | "sendto"
+            | "setsockopt"
+            | "shutdown"
+            | "socket"
+            | "getaddrinfo"
+            | "getnameinfo"
+            | "dladdr"
+            | "tcgetattr"
+            | "tcsetattr"
+            | "mlock"
+            | "mprotect"
+    )
 }

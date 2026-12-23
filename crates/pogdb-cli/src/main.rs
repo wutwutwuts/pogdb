@@ -746,8 +746,9 @@ fn mount_extensions(vfs: &mut pogdb_vfs::MemVfs, dir: &std::path::Path) -> Resul
             anyhow::ensure!(
                 !path.contains("..")
                     && (path.starts_with("share/postgresql/extension/")
+                        || path.starts_with("share/postgresql/tsearch_data/")
                         || path.starts_with("lib/postgresql/")),
-                "Unexpected extension path"
+                "Unexpected extension path: {path}"
             );
             let mut data = Vec::new();
             entry.read_to_end(&mut data)?;

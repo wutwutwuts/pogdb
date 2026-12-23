@@ -54,3 +54,63 @@ name = "fuzzystrmatch.tar.gz"
 archive_path = "package/dist/fuzzystrmatch.tar.gz"
 sha256 = "3dff65d0f0120e888f82e5f0379d1ed64a2f5cd9252a3390bbd47f5a52395707"
 size = 11219
+
+[[files]]
+name = "pgcrypto.tar.gz"
+archive_path = "package/dist/pgcrypto.tar.gz"
+sha256 = "4b56f2787fe720ed467674419e93b50663a5f0631ca43832d2b731943634bb39"
+size = 1150030
+
+[[files]]
+name = "uuid-ossp.tar.gz"
+archive_path = "package/dist/uuid-ossp.tar.gz"
+sha256 = "b01ebbad574b182913b86ae1736666cbb67899514d4a418f0f2b981fc19dc728"
+size = 16960
+
+[[files]]
+name = "unaccent.tar.gz"
+archive_path = "package/dist/unaccent.tar.gz"
+sha256 = "f5396e5ae19e8122afaee1120b11762f17f05286cdf7e1b18017092b31f1bba5"
+size = 12995
+
+[[files]]
+name = "ltree.tar.gz"
+archive_path = "package/dist/ltree.tar.gz"
+sha256 = "ea0085c0796968f87f8d913a8d86277bbc87c43cc6955fc57170a24d4c6088fd"
+size = 21970
+
+[[files]]
+name = "btree_gin.tar.gz"
+archive_path = "package/dist/btree_gin.tar.gz"
+sha256 = "17b83a1cd9537e5883bcf3e818df3af128cc9840c1071d47450387cc1c51022c"
+size = 5485
+
+[[files]]
+name = "btree_gist.tar.gz"
+archive_path = "package/dist/btree_gist.tar.gz"
+sha256 = "8935292851a344ccf355b73079bd6d14fe5017667055fca4833e79440aee837b"
+size = 22248
+
+[[files]]
+name = "tablefunc.tar.gz"
+archive_path = "package/dist/tablefunc.tar.gz"
+sha256 = "dfd963a63931efdcf9cf54642d4be6accefc8efb1ddb9e4c8b3b5c31c44ed88f"
+size = 5204
+
+[[files]]
+name = "cube.tar.gz"
+archive_path = "package/dist/cube.tar.gz"
+sha256 = "999754cf823ee8bf259b0cd33ff489555cfb1547fd4d575d14d7d2af733cb041"
+size = 15429
+
+[[files]]
+name = "earthdistance.tar.gz"
+archive_path = "package/dist/earthdistance.tar.gz"
+sha256 = "5cebcefbd8733f8a697002c4ed6765a24591ea131983cc112998df76ac103399"
+size = 2360
+
+[[files]]
+name = "intarray.tar.gz"
+archive_path = "package/dist/intarray.tar.gz"
+sha256 = "c0818bc76d212bfa5c372e891b6547823987d29162d5af7273086831132a9b00"
+size = 15659

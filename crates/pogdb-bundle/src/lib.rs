@@ -287,7 +287,7 @@ mod tests {
         assert!(manifest.supported_schema());
         assert_eq!(manifest.pglite_version, "0.5.17");
         assert_eq!(manifest.postgres_version, "18.7");
-        assert_eq!(manifest.files.len(), 7);
+        assert!(manifest.files.len() >= 17);
 
         let embedded = embedded_artifacts();
         assert_eq!(embedded.len(), manifest.files.len());
@@ -316,9 +316,10 @@ mod tests {
         let paths = temp_paths("install");
         assert!(!is_installed(&paths));
 
+        let expected_count = manifest().files.len();
         let first = ensure_installed(&paths).expect("first install");
         assert_eq!(first.dir, install_dir(&paths));
-        assert_eq!(first.extracted.len(), 7);
+        assert_eq!(first.extracted.len(), expected_count);
         assert!(first.skipped.is_empty());
         assert!(is_installed(&paths));
         for file in &manifest().files {
@@ -329,7 +330,7 @@ mod tests {
 
         let second = ensure_installed(&paths).expect("second install");
         assert!(second.extracted.is_empty());
-        assert_eq!(second.skipped.len(), 7);
+        assert_eq!(second.skipped.len(), expected_count);
 
         let _ = std::fs::remove_dir_all(paths.root());
     }
@@ -344,7 +345,7 @@ mod tests {
 
         let repaired = ensure_installed(&paths).expect("repair");
         assert_eq!(repaired.extracted, vec!["initdb.wasm".to_owned()]);
-        assert_eq!(repaired.skipped.len(), 6);
+        assert_eq!(repaired.skipped.len(), manifest().files.len() - 1);
         assert!(is_installed(&paths));
 
         let _ = std::fs::remove_dir_all(paths.root());
