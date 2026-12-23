@@ -364,19 +364,61 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
     let shadow_initdb = initdb_mod.clone();
     let shadow_pglite = pglite_mod.clone();
     let shadow_dir = dir.clone();
-    let session = Arc::new(pogdb_proxy::Gateway::new(session).with_shadow_boot(Arc::new(move || {
-        let mut vfs = pogdb_vfs::MemVfs::new();
-        vfs.load_pglite_data_file(&shadow_dir.join("pglite.data"))?;
-        mount_extensions(&mut vfs, &shadow_dir)?;
-        let vfs = pogdb_runtime::engine::run_initdb(
-            &shadow_engine,
-            &shadow_initdb,
-            &shadow_pglite,
-            vfs,
-        )?
-        .0;
-        pogdb_runtime::engine::PGliteSession::boot(&shadow_engine, &shadow_pglite, vfs)
-    })));
+    let recover_engine = engine.clone();
+    let recover_initdb = initdb_mod.clone();
+    let recover_pglite = pglite_mod.clone();
+    let recover_dir = dir.clone();
+    let recover_workspace = workspace.clone();
+    let session = Arc::new(
+        pogdb_proxy::Gateway::new(session)
+            .with_shadow_boot(Arc::new(move || {
+                let mut vfs = pogdb_vfs::MemVfs::new();
+                vfs.load_pglite_data_file(&shadow_dir.join("pglite.data"))?;
+                mount_extensions(&mut vfs, &shadow_dir)?;
+                let vfs = pogdb_runtime::engine::run_initdb(
+                    &shadow_engine,
+                    &shadow_initdb,
+                    &shadow_pglite,
+                    vfs,
+                )?
+                .0;
+                pogdb_runtime::engine::PGliteSession::boot(&shadow_engine, &shadow_pglite, vfs)
+            }))
+            .with_recover_boot(Arc::new(move || {
+                let mut vfs = pogdb_vfs::MemVfs::new();
+                vfs.load_pglite_data_file(&recover_dir.join("pglite.data"))?;
+                mount_extensions(&mut vfs, &recover_dir)?;
+                if ephemeral {
+                    let vfs = pogdb_runtime::engine::run_initdb(
+                        &recover_engine,
+                        &recover_initdb,
+                        &recover_pglite,
+                        vfs,
+                    )?
+                    .0;
+                    pogdb_runtime::engine::PGliteSession::boot(&recover_engine, &recover_pglite, vfs)
+                } else {
+                    let storage = pogdb_vfs::Storage::open(&recover_workspace)?;
+                    if !storage.load(&mut vfs)? {
+                        vfs = pogdb_runtime::engine::run_initdb(
+                            &recover_engine,
+                            &recover_initdb,
+                            &recover_pglite,
+                            vfs,
+                        )?
+                        .0;
+                        storage.save(&vfs)?;
+                    }
+                    let mut next = pogdb_runtime::engine::PGliteSession::boot(
+                        &recover_engine,
+                        &recover_pglite,
+                        vfs,
+                    )?;
+                    next.attach_storage(storage);
+                    Ok(next)
+                }
+            })),
+    );
 
     let manager = pogdb_lan::Manager::new(session.clone(), config.clone(), paths.clone());
     let lan_host = manager.status(false)["host"]

@@ -297,6 +297,10 @@ impl PGliteSession {
         self.storage = Some(storage);
     }
 
+    pub fn release_storage(&mut self) {
+        self.storage = None;
+    }
+
     /// Publish a complete image before acknowledging a completed transaction.
     /// A failed save invalidates this backend so later queries cannot silently
     /// publish changes whose acknowledgement failed.

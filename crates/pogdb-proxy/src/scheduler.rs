@@ -27,6 +27,7 @@ pub struct Gateway {
     backend: Arc<Mutex<Backend>>,
     next: AtomicUsize,
     shadow_boot: Option<ShadowBoot>,
+    recover_boot: Option<ShadowBoot>,
     shadows: std::sync::Mutex<HashMap<String, Arc<Gateway>>>,
 }
 struct Backend {
@@ -49,11 +50,16 @@ impl Gateway {
             entries: Default::default(),
             started: std::time::Instant::now(),
             shadow_boot: None,
+            recover_boot: None,
             shadows: Default::default(),
         }
     }
     pub fn with_shadow_boot(mut self, boot: ShadowBoot) -> Self {
         self.shadow_boot = Some(boot);
+        self
+    }
+    pub fn with_recover_boot(mut self, boot: ShadowBoot) -> Self {
+        self.recover_boot = Some(boot);
         self
     }
     pub fn has_shadow_boot(&self) -> bool {
@@ -209,101 +215,132 @@ impl Client {
         let id = self.id;
         let mut settings = self.settings.take();
         let mut plans = std::mem::take(&mut self.plans);
-        let (backend, plans, settings, response) =
-            tokio::task::spawn_blocking(move || -> Result<_> {
+        let recover_boot = self.gateway.recover_boot.clone();
+        let res = tokio::task::spawn_blocking(move || -> Result<_> {
                 // Cleanup runs under the same lease even after EOF, TLS cancellation
                 // or a dropped spawn_blocking future. No successor sees stale state.
-                if backend.last != 0 && backend.last != id {
-                    if backend.extended {
-                        backend.pg.exec_protocol_raw(SYNC)?;
-                        backend.extended = false;
-                    }
-                    if backend.pending {
-                        backend.reset("ROLLBACK")?;
-                        backend.pending = false;
-                    }
-                    backend.reset("DISCARD ALL")?;
-                    if let Some(ref restore) = settings {
-                        backend.reset(restore)?;
-                    }
-                    for packet in plans.values() {
-                        let mut parse = packet.clone();
-                        parse.extend_from_slice(SYNC);
-                        let result = backend.pg.exec_protocol_raw(&parse)?;
-                        ensure!(
-                            result.starts_with(b"1") && result.ends_with(IDLE),
-                            "cannot restore prepared statement"
-                        );
-                    }
-                }
-                backend.last = id;
-                let was_pending = backend.pending;
-                backend.pending = true;
-                let mut changes = Vec::new();
-                let mut rest = &request[..];
-                while !rest.is_empty() {
-                    ensure!(rest.len() >= 5, "short frame");
-                    let n = u32::from_be_bytes(rest[1..5].try_into()?) as usize;
-                    ensure!(n >= 4 && n < rest.len(), "invalid frame");
-                    let (frame, next) = rest.split_at(n + 1);
-                    rest = next;
-                    backend.extended = !matches!(frame[0], b'Q' | b'S' | b'c' | b'f');
-                    let name = match frame[0] {
-                        b'P' => &frame[5..],
-                        b'C' if frame.get(5) == Some(&b'S') => &frame[6..],
-                        _ => continue,
-                    };
-                    let name = name.split(|c| *c == 0).next().unwrap_or_default();
-                    changes.push((frame, name));
-                }
-                let mut response = backend.pg.exec_protocol_raw(&request)?;
-                backend.pending = !response.ends_with(IDLE);
-                if !changes.is_empty() {
-                    let mut changes = changes.into_iter();
-                    for (tag, _) in parse_backend_frames(&response) {
-                        if tag == 'E' {
-                            break;
+                let mut result = (|| -> Result<_> {
+                    if backend.last != 0 && backend.last != id {
+                        if backend.extended {
+                            backend.pg.exec_protocol_raw(SYNC)?;
+                            backend.extended = false;
                         }
-                        if !matches!(tag, '1' | '3') {
-                            continue;
+                        if backend.pending {
+                            backend.reset("ROLLBACK")?;
+                            backend.pending = false;
                         }
-                        if let Some((frame, name)) = changes.next() {
-                            if name.is_empty() {
+                        backend.reset("DISCARD ALL")?;
+                        if let Some(ref restore) = settings {
+                            backend.reset(restore)?;
+                        }
+                        for packet in plans.values() {
+                            let mut parse = packet.clone();
+                            parse.extend_from_slice(SYNC);
+                            let result = backend.pg.exec_protocol_raw(&parse)?;
+                            ensure!(
+                                result.starts_with(b"1") && result.ends_with(IDLE),
+                                "cannot restore prepared statement"
+                            );
+                        }
+                    }
+                    backend.last = id;
+                    let was_pending = backend.pending;
+                    backend.pending = true;
+                    let mut changes = Vec::new();
+                    let mut rest = &request[..];
+                    while !rest.is_empty() {
+                        ensure!(rest.len() >= 5, "short frame");
+                        let n = u32::from_be_bytes(rest[1..5].try_into()?) as usize;
+                        ensure!(n >= 4 && n < rest.len(), "invalid frame");
+                        let (frame, next) = rest.split_at(n + 1);
+                        rest = next;
+                        backend.extended = !matches!(frame[0], b'Q' | b'S' | b'c' | b'f');
+                        let name = match frame[0] {
+                            b'P' => &frame[5..],
+                            b'C' if frame.get(5) == Some(&b'S') => &frame[6..],
+                            _ => continue,
+                        };
+                        let name = name.split(|c| *c == 0).next().unwrap_or_default();
+                        changes.push((frame, name));
+                    }
+                    let mut response = backend.pg.exec_protocol_raw(&request)?;
+                    backend.pending = !response.ends_with(IDLE);
+                    if !changes.is_empty() {
+                        let mut changes = changes.into_iter();
+                        for (tag, _) in parse_backend_frames(&response) {
+                            if tag == 'E' {
+                                break;
+                            }
+                            if !matches!(tag, '1' | '3') {
                                 continue;
                             }
-                            if frame[0] == b'P' {
-                                plans.insert(name.to_vec(), frame.to_vec());
-                                ensure!(
-                                    plans.len() <= 1024
-                                        && plans.values().map(Vec::len).sum::<usize>()
-                                            <= 16 * 1024 * 1024,
-                                    "prepared statement limit"
-                                );
-                            } else {
-                                plans.remove(name);
+                            if let Some((frame, name)) = changes.next() {
+                                if name.is_empty() {
+                                    continue;
+                                }
+                                if frame[0] == b'P' {
+                                    plans.insert(name.to_vec(), frame.to_vec());
+                                    ensure!(
+                                        plans.len() <= 1024
+                                            && plans.values().map(Vec::len).sum::<usize>()
+                                                <= 16 * 1024 * 1024,
+                                        "prepared statement limit"
+                                    );
+                                } else {
+                                    plans.remove(name);
+                                }
                             }
                         }
                     }
-                }
-                // PGlite emits a synthetic ReadyForQuery even for Flush.
-                if backend.extended
-                    && response.len() >= 6
-                    && &response[response.len() - 6..response.len() - 1] == b"Z\0\0\0\x05"
+                    // PGlite emits a synthetic ReadyForQuery even for Flush.
+                    if backend.extended
+                        && response.len() >= 6
+                        && &response[response.len() - 6..response.len() - 1] == b"Z\0\0\0\x05"
+                    {
+                        response.truncate(response.len() - 6);
+                    }
+                    if !backend.pending
+                        && !backend.extended
+                        && (was_pending
+                            || [b"SET\0".as_slice(), b"RESET\0", b"DISCARD ALL\0"]
+                                .iter()
+                                .any(|tag| response.windows(tag.len()).any(|w| w == *tag)))
+                    {
+                        settings = backend.capture_settings()?;
+                    }
+                    Ok(response)
+                })();
+                if result.is_err()
+                    && let Some(boot) = recover_boot
                 {
-                    response.truncate(response.len() - 6);
+                    // Release the old Storage file lock before reopening cluster.zst.
+                    backend.pg.release_storage();
+                    match boot() {
+                        Ok(fresh) => {
+                            backend.pg = fresh;
+                            backend.last = 0;
+                            backend.pending = false;
+                            backend.extended = false;
+                            let msg = format!(
+                                "SFATAL\0C57P01\0M{}\0\0",
+                                "connection terminated after backend error; backend restarted automatically"
+                            );
+                            let mut out = Vec::with_capacity(5 + msg.len());
+                            out.push(b'E');
+                            out.extend_from_slice(&((4 + msg.len()) as u32).to_be_bytes());
+                            out.extend_from_slice(msg.as_bytes());
+                            result = Ok(out);
+                        }
+                        Err(err) => {
+                            eprintln!("Backend auto-recovery failed: {err:#}");
+                        }
+                    }
                 }
-                if !backend.pending
-                    && !backend.extended
-                    && (was_pending
-                        || [b"SET\0".as_slice(), b"RESET\0", b"DISCARD ALL\0"]
-                            .iter()
-                            .any(|tag| response.windows(tag.len()).any(|w| w == *tag)))
-                {
-                    settings = backend.capture_settings()?;
-                }
+                let response = result?;
                 Ok((backend, plans, settings, response))
             })
-            .await??;
+            .await?;
+        let (backend, plans, settings, response) = res?;
         self.settings = settings;
         self.gateway.log(
             if response.first() == Some(&b'E') {
