@@ -9,5 +9,6 @@ description = "Virtual filesystem for PGlite WASM (in-memory VFS, persistence, C
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+getrandom = "0.3"
 zstd.workspace = true
 fs2 = "0.4"

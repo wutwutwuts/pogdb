@@ -483,9 +483,7 @@ impl MemVfs {
                 return Ok(0);
             }
             if file.path == "/dev/urandom" || file.path == "/dev/random" {
-                for (i, b) in buf.iter_mut().enumerate() {
-                    *b = ((i as u64 * 1103515245 + 12345 + offset_seed(fd)) >> 16) as u8;
-                }
+                getrandom::fill(buf).map_err(|_| errno::EIO)?;
                 return Ok(buf.len());
             }
             (file.path.clone(), file.offset)
@@ -501,6 +499,10 @@ impl MemVfs {
         let file = self.fds.get(&fd).ok_or(errno::EBADF)?;
         if file.path == "/dev/null" {
             return Ok(0);
+        }
+        if file.path == "/dev/urandom" || file.path == "/dev/random" {
+            getrandom::fill(buf).map_err(|_| errno::EIO)?;
+            return Ok(buf.len());
         }
         self.pread_path(&file.path, offset, buf)
     }
@@ -785,13 +787,6 @@ fn parent_path(norm: &str) -> &str {
         Some(0) | None => "/",
         Some(idx) => &norm[..idx],
     }
-}
-
-fn offset_seed(fd: i32) -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos() as u64)
-        .wrapping_add(fd as u64)
 }
 
 #[cfg(test)]

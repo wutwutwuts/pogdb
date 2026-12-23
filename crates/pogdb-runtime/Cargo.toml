@@ -9,6 +9,7 @@ description = "Wasmtime host runtime for PGlite WASM"
 anyhow.workspace = true
 pogdb-vfs.workspace = true
 wasmtime.workspace = true
+getrandom = "0.3"
 
 [dev-dependencies]
 pogdb-bundle.workspace = true

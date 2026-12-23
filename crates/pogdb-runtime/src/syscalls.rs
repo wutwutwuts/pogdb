@@ -86,10 +86,8 @@ fn register_wasi(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
             let mem = caller.data().memory;
             let len = buf_len.max(0) as usize;
             let mut out = vec![0u8; len];
-            let mut seed = unix_nanos() ^ (buf as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-            for b in &mut out {
-                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                *b = (seed >> 33) as u8;
+            if getrandom::fill(&mut out).is_err() {
+                return 29; // EIO
             }
             write_bytes_raw(mem, &mut caller, buf, &out);
             0
