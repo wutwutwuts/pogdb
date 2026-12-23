@@ -301,6 +301,26 @@ impl PGliteSession {
         self.storage = None;
     }
 
+    /// Flush any committed dirty shared buffers to `MemVfs` (when idle) and
+    /// return a clean in-memory VFS snapshot ready to boot a read-only replica.
+    pub fn snapshot_committed_vfs(&mut self) -> Result<MemVfs> {
+        if self.vfs().pgdata_written {
+            let result = self.execute(&encode_simple_query("CHECKPOINT"))?;
+            anyhow::ensure!(
+                result.ends_with(b"Z\0\0\0\x05I")
+                    && parse_backend_frames(&result)
+                        .iter()
+                        .any(|(tag, bytes)| *tag == 'C' && bytes == b"CHECKPOINT\0"),
+                "snapshot checkpoint failed"
+            );
+            if let Some(storage) = &self.storage {
+                storage.save(self.vfs())?;
+            }
+            self.store.data_mut().vfs.pgdata_written = false;
+        }
+        Ok(self.vfs().snapshot_clean())
+    }
+
     /// Publish a complete image before acknowledging a completed transaction.
     /// A failed save invalidates this backend so later queries cannot silently
     /// publish changes whose acknowledgement failed.

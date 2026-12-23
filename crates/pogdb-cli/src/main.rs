@@ -369,8 +369,13 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
     let recover_pglite = pglite_mod.clone();
     let recover_dir = dir.clone();
     let recover_workspace = workspace.clone();
+    let snap_engine = engine.clone();
+    let snap_pglite = pglite_mod.clone();
     let session = Arc::new(
         pogdb_proxy::Gateway::new(session)
+            .with_snapshot_boot(Arc::new(move |vfs| {
+                pogdb_runtime::engine::PGliteSession::boot(&snap_engine, &snap_pglite, vfs)
+            }))
             .with_shadow_boot(Arc::new(move || {
                 let mut vfs = pogdb_vfs::MemVfs::new();
                 vfs.load_pglite_data_file(&shadow_dir.join("pglite.data"))?;

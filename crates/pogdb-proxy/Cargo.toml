@@ -8,6 +8,7 @@ description = "Postgres v3 wire-protocol gateway and session scheduler"
 [dependencies]
 anyhow.workspace = true
 pogdb-runtime.workspace = true
+pogdb-vfs.workspace = true
 tokio = { workspace = true, features = ["time"] }
 subtle = "2"
 serde_json.workspace = true

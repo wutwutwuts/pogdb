@@ -172,6 +172,16 @@ impl MemVfs {
         vfs
     }
 
+    /// Clone all filesystem nodes into a fresh `MemVfs` suitable for booting a
+    /// read-only snapshot `PGliteSession` (resets open FDs and strips `postmaster.pid`).
+    pub fn snapshot_clean(&self) -> Self {
+        let mut snap = Self::new();
+        snap.nodes = self.nodes.clone();
+        snap.nodes.remove("/tmp/pglite/base/postmaster.pid");
+        snap.next_ino = self.next_ino;
+        snap
+    }
+
     /// Unpack `pglite.data` into the VFS using the embedded 0.5.17 manifest.
     pub fn load_pglite_data_file(&mut self, data_path: &Path) -> Result<usize> {
         let blob = std::fs::read(data_path)
@@ -792,6 +802,26 @@ fn parent_path(norm: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_clean_strips_postmaster_pid_and_resets_fds() {
+        let mut vfs = MemVfs::new();
+        vfs.mkdir_all("/tmp/pglite/base");
+        vfs.write_file("/tmp/pglite/base/PG_VERSION", b"18\n".to_vec());
+        vfs.write_file("/tmp/pglite/base/postmaster.pid", b"123\n".to_vec());
+        let fd = vfs
+            .open(-100, "/tmp/pglite/base/PG_VERSION", 0, 0o600)
+            .unwrap();
+        assert!(fd >= 3);
+
+        let snap = vfs.snapshot_clean();
+        assert_eq!(
+            snap.read_file("/tmp/pglite/base/PG_VERSION"),
+            Some(b"18\n".as_slice())
+        );
+        assert_eq!(snap.read_file("/tmp/pglite/base/postmaster.pid"), None);
+        assert!(snap.fstat(fd).is_err());
+    }
 
     #[test]
     fn basic_file_ops_and_dirs() {

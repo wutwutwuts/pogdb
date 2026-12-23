@@ -8,6 +8,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 mod scheduler;
+pub mod sql;
 pub use scheduler::{Client, Gateway};
 
 use anyhow::{Context, Result};
