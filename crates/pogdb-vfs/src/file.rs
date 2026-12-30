@@ -112,7 +112,9 @@ mod tests {
         let mut plain: Vec<u8> = Vec::new();
         let mut seed = 7u64;
         let mut next = |limit: usize| {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (seed >> 33) as usize % limit
         };
         for step in 0..600 {

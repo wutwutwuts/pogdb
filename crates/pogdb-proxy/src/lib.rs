@@ -364,12 +364,10 @@ async fn serve_queries(
                     Ok(()) => command_complete_and_ready("CREATE DATABASE"),
                     Err((code, err)) => error_response("ERROR", code, &err, Some(b'I')),
                 },
-                DbDdl::Drop { name, if_exists } => {
-                    match session.drop_shadow_db(&name, if_exists) {
-                        Ok(()) => command_complete_and_ready("DROP DATABASE"),
-                        Err((code, err)) => error_response("ERROR", code, &err, Some(b'I')),
-                    }
-                }
+                DbDdl::Drop { name, if_exists } => match session.drop_shadow_db(&name, if_exists) {
+                    Ok(()) => command_complete_and_ready("DROP DATABASE"),
+                    Err((code, err)) => error_response("ERROR", code, &err, Some(b'I')),
+                },
             };
             stream.write_all(&msg).await?;
             continue;
@@ -444,7 +442,8 @@ fn startup_settings(fields: &[&[u8]]) -> Vec<(String, String)> {
                             .or_else(|| word.strip_prefix("-c"))
                             .map(str::to_owned)
                     };
-                    if let Some((name, value)) = setting.as_deref().and_then(|s| s.split_once('=')) {
+                    if let Some((name, value)) = setting.as_deref().and_then(|s| s.split_once('='))
+                    {
                         out.push((name.replace('-', "_"), value.to_owned()));
                     }
                 }
@@ -457,7 +456,12 @@ fn startup_settings(fields: &[&[u8]]) -> Vec<(String, String)> {
 }
 
 /// Build an ErrorResponse, followed by ReadyForQuery if `status` is given.
-pub(crate) fn error_response(severity: &str, code: &str, message: &str, status: Option<u8>) -> Vec<u8> {
+pub(crate) fn error_response(
+    severity: &str,
+    code: &str,
+    message: &str,
+    status: Option<u8>,
+) -> Vec<u8> {
     let body = format!("S{severity}\0V{severity}\0C{code}\0M{message}\0\0");
     let mut out = Vec::with_capacity(5 + body.len() + 6);
     out.push(b'E');
@@ -617,10 +621,18 @@ mod tests {
         let packet = b"user\0me\0TimeZone\0Asia/Bangkok\0options\0-c search_path=a,\\ b --work-mem=8MB -cjit=off\0\0";
         let fields: Vec<&[u8]> = packet.split(|b| *b == 0).collect();
         let settings = startup_settings(&fields);
-        let settings: Vec<_> = settings.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+        let settings: Vec<_> = settings
+            .iter()
+            .map(|(n, v)| (n.as_str(), v.as_str()))
+            .collect();
         assert_eq!(
             settings,
-            [("TimeZone", "Asia/Bangkok"), ("search_path", "a, b"), ("work_mem", "8MB"), ("jit", "off")]
+            [
+                ("TimeZone", "Asia/Bangkok"),
+                ("search_path", "a, b"),
+                ("work_mem", "8MB"),
+                ("jit", "off")
+            ]
         );
     }
 

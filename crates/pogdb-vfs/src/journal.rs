@@ -133,7 +133,8 @@ impl Journal {
     }
 
     fn bytes(&mut self, data: &[u8]) {
-        self.buffer.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        self.buffer
+            .extend_from_slice(&(data.len() as u32).to_le_bytes());
         self.buffer.extend_from_slice(data);
     }
 
@@ -266,7 +267,11 @@ fn apply(mut rest: &[u8], vfs: &mut MemVfs) -> Result<()> {
                 _ => bail!("missing file {path}"),
             },
             b'C' => {
-                vfs.insert(path, number(value)? as u32, NodeKind::File(Default::default()));
+                vfs.insert(
+                    path,
+                    number(value)? as u32,
+                    NodeKind::File(Default::default()),
+                );
                 Ok(())
             }
             b'D' => {

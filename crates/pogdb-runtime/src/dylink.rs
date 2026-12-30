@@ -126,7 +126,9 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
     let memory_base = ((raw_ptr as usize) + (align - 1)) & !(align - 1);
     {
         let data = mem.data_mut(&mut *caller);
-        let end = memory_base.saturating_add(info.mem_size as usize).min(data.len());
+        let end = memory_base
+            .saturating_add(info.mem_size as usize)
+            .min(data.len());
         if memory_base < end {
             data[memory_base..end].fill(0);
         }
@@ -179,8 +181,12 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
         {
             let symbol = name.to_owned();
             let trampoline = Func::new(&mut *caller, ft.clone(), move |mut ctx, args, results| {
-                let f = ctx.get_export(&symbol).and_then(Extern::into_func)
-                    .ok_or_else(|| wasmtime::Error::msg(format!("missing side module export {symbol}")))?;
+                let f = ctx
+                    .get_export(&symbol)
+                    .and_then(Extern::into_func)
+                    .ok_or_else(|| {
+                        wasmtime::Error::msg(format!("missing side module export {symbol}"))
+                    })?;
                 f.call(&mut ctx, args, results)
             });
             externs.push(Extern::Func(trampoline));
@@ -218,10 +224,7 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
     };
 
     // Collect exported functions into the shared indirect function table so `dlsym` returns indices.
-    let export_names: Vec<String> = module
-        .exports()
-        .map(|e| e.name().to_owned())
-        .collect();
+    let export_names: Vec<String> = module.exports().map(|e| e.name().to_owned()).collect();
     let mut symbols = HashMap::new();
     for sym in export_names {
         if let Some(func) = instance.get_func(&mut *caller, &sym)
@@ -270,7 +273,10 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
     }
 
     let handle = dso_ptr;
-    caller.data_mut().lib_by_path.insert(path.to_owned(), handle);
+    caller
+        .data_mut()
+        .lib_by_path
+        .insert(path.to_owned(), handle);
     caller.data_mut().loaded_libs.insert(
         handle,
         LoadedLib {

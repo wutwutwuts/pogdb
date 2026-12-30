@@ -196,7 +196,10 @@ impl Manager {
         }
     }
     pub fn studio_client(&self, remote: bool) -> Option<pogdb_proxy::Client> {
-        let mut client = self.session.active().connect("Loopback".into(), "Studio".into());
+        let mut client = self
+            .session
+            .active()
+            .connect("Loopback".into(), "Studio".into());
         if remote {
             client.restrict_to_shared();
             client.set_identity(&self.active.as_ref()?.username);
@@ -273,9 +276,7 @@ impl Manager {
                     ips.contains(&ip),
                     "Select an available private IPv4 address"
                 );
-                let require_tls = body["tls"]
-                    .as_bool()
-                    .unwrap_or(self.config.lan.require_tls);
+                let require_tls = body["tls"].as_bool().unwrap_or(self.config.lan.require_tls);
                 let custom_password = match body["password"].as_str() {
                     Some(s) if !s.is_empty() => {
                         ensure!(
@@ -354,7 +355,8 @@ impl Manager {
         let redirect_host = host.clone();
         let redirect = Router::new().fallback(axum::routing::get(move |req: Request| {
             let authority = if req.headers().get("host").and_then(|h| h.to_str().ok())
-                == Some(&format!("{ip}:{ui_port}")) {
+                == Some(&format!("{ip}:{ui_port}"))
+            {
                 ip.to_string()
             } else {
                 redirect_host.clone()
@@ -364,7 +366,10 @@ impl Manager {
                 axum::response::Redirect::temporary(&format!("https://{authority}:{ui_port}{path}"))
             }
         }));
-        let auth = format!("Basic {}", STANDARD.encode(format!("{username}:{password}")));
+        let auth = format!(
+            "Basic {}",
+            STANDARD.encode(format!("{username}:{password}"))
+        );
         let router = router.layer(middleware::from_fn(move |req: Request, next: Next| {
             let auth = auth.clone();
             async move {

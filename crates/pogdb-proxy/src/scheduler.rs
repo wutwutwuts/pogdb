@@ -456,7 +456,8 @@ impl Client {
     pub fn set_startup(&mut self, name: &str, value: &str) {
         self.session.set(name, value);
         if name.eq_ignore_ascii_case("lock_timeout") {
-            self.session_lock_timeout = crate::sql::parse_pg_duration_ms(value).filter(|ms| *ms > 0);
+            self.session_lock_timeout =
+                crate::sql::parse_pg_duration_ms(value).filter(|ms| *ms > 0);
         }
     }
 
@@ -576,8 +577,12 @@ impl Client {
             return match class {
                 BatchClass::Rollback { .. } | BatchClass::Commit { .. } => {
                     self.state("Running");
-                    let out =
-                        synthesize_utility_response(&request, &mut self.session.plans, "ROLLBACK", b'I')?;
+                    let out = synthesize_utility_response(
+                        &request,
+                        &mut self.session.plans,
+                        "ROLLBACK",
+                        b'I',
+                    )?;
                     self.virtual_tx = VirtualTx::None;
                     self.tx_lock_timeout = None;
                     self.gateway.log("Batch completed", self.id);
@@ -608,8 +613,12 @@ impl Client {
                     .any(|sql| sql.contains("default_transaction_"));
                 if default_mode && is_safe_virtual_begin(sql) {
                     self.state("Running");
-                    let out =
-                        synthesize_utility_response(&request, &mut self.session.plans, "BEGIN", b'T')?;
+                    let out = synthesize_utility_response(
+                        &request,
+                        &mut self.session.plans,
+                        "BEGIN",
+                        b'T',
+                    )?;
                     self.virtual_tx = VirtualTx::Open {
                         begin_sql: sql.clone(),
                         local_settings: Vec::new(),
@@ -622,7 +631,8 @@ impl Client {
             }
             BatchClass::Commit { .. } if matches!(self.virtual_tx, VirtualTx::Open { .. }) => {
                 self.state("Running");
-                let out = synthesize_utility_response(&request, &mut self.session.plans, "COMMIT", b'I')?;
+                let out =
+                    synthesize_utility_response(&request, &mut self.session.plans, "COMMIT", b'I')?;
                 self.virtual_tx = VirtualTx::None;
                 self.tx_lock_timeout = None;
                 self.gateway.log("Batch completed", self.id);
@@ -631,7 +641,12 @@ impl Client {
             }
             BatchClass::Rollback { .. } if matches!(self.virtual_tx, VirtualTx::Open { .. }) => {
                 self.state("Running");
-                let out = synthesize_utility_response(&request, &mut self.session.plans, "ROLLBACK", b'I')?;
+                let out = synthesize_utility_response(
+                    &request,
+                    &mut self.session.plans,
+                    "ROLLBACK",
+                    b'I',
+                )?;
                 self.virtual_tx = VirtualTx::None;
                 self.tx_lock_timeout = None;
                 self.gateway.log("Batch completed", self.id);
@@ -644,7 +659,8 @@ impl Client {
                 ..
             } if matches!(self.virtual_tx, VirtualTx::Open { .. }) => {
                 self.state("Running");
-                let out = synthesize_utility_response(&request, &mut self.session.plans, "SET", b'T')?;
+                let out =
+                    synthesize_utility_response(&request, &mut self.session.plans, "SET", b'T')?;
                 self.tx_lock_timeout = Some(*lt);
                 if let VirtualTx::Open { local_settings, .. } = &mut self.virtual_tx {
                     local_settings.push(sql.clone());

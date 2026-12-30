@@ -57,7 +57,8 @@ pub fn load_or_compile_module(
             // Drop code cached for other versions. Files still in use stay.
             for entry in std::fs::read_dir(cache_dir).into_iter().flatten().flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if name.starts_with(stem) && name.ends_with(".cwasm") && entry.path() != cwasm_path {
+                if name.starts_with(stem) && name.ends_with(".cwasm") && entry.path() != cwasm_path
+                {
                     let _ = std::fs::remove_file(entry.path());
                 }
             }
@@ -69,11 +70,7 @@ pub fn load_or_compile_module(
 
 /// Allocate argv in guest memory via `malloc` and call `__wasm_call_ctors` +
 /// `__main_argc_argv(argc, argv)`. Returns exit code if the guest called `exit(code)`.
-pub fn call_main(
-    store: &mut Store<HostState>,
-    instance: &Instance,
-    args: &[&str],
-) -> Result<i32> {
+pub fn call_main(store: &mut Store<HostState>, instance: &Instance, args: &[&str]) -> Result<i32> {
     if let Ok(ctors) = instance.get_typed_func::<(), ()>(&mut *store, "__wasm_call_ctors") {
         let _ = ctors.call(&mut *store, ());
     }
@@ -270,7 +267,11 @@ impl PGliteSession {
             anyhow!("pglite call_main failed: {err}\nstderr:\n{stderr}")
         })?;
 
-        anyhow::ensure!(code == 99, "unexpected postgres exit {code}: {}", String::from_utf8_lossy(&store.data().vfs.stderr));
+        anyhow::ensure!(
+            code == 99,
+            "unexpected postgres exit {code}: {}",
+            String::from_utf8_lossy(&store.data().vfs.stderr)
+        );
         let start = instance
             .get_typed_func::<(), ()>(&mut store, "pgl_startPGlite")
             .map_err(|e| anyhow!("missing pgl_startPGlite export: {e}"))?;
@@ -285,7 +286,8 @@ impl PGliteSession {
         // Process a minimal Postgres v3 StartupMessage before accepting queries.
         if let (Ok(get_port), Ok(proc_startup)) = (
             instance.get_typed_func::<(), i32>(&mut store, "pgl_getMyProcPort"),
-            instance.get_typed_func::<(i32, i32, i32, i32), i32>(&mut store, "ProcessStartupPacket"),
+            instance
+                .get_typed_func::<(i32, i32, i32, i32), i32>(&mut store, "ProcessStartupPacket"),
         ) {
             let startup = encode_startup_message("postgres", "postgres");
             let state = store.data_mut();
@@ -329,7 +331,11 @@ impl PGliteSession {
             flags,
             instance.get_typed_func::<(i32, f64), ()>(&mut store, "_emscripten_timeout"),
         ) {
-            store.data_mut().interrupts = Some(Interrupts { pending, cancel, alarm });
+            store.data_mut().interrupts = Some(Interrupts {
+                pending,
+                cancel,
+                alarm,
+            });
         }
         let mut since = None;
         store.epoch_deadline_callback(move |ctx| interrupts::on_tick(ctx, &mut since));
@@ -457,7 +463,9 @@ impl PGliteSession {
         self.failed = true;
         const NAME: &[u8] = b"synchronous_commit";
         self.async_commit |= request.len() < 65_536
-            && request.windows(NAME.len()).any(|w| w.eq_ignore_ascii_case(NAME));
+            && request
+                .windows(NAME.len())
+                .any(|w| w.eq_ignore_ascii_case(NAME));
         // Statements run without a time limit. Each epoch tick delivers
         // cancels and statement_timeout alarms into the guest.
         self.store.set_epoch_deadline(1);
@@ -477,9 +485,7 @@ impl PGliteSession {
         // Uncommitted work stays out of the committed log.
         if idle && complete {
             self.persist()?;
-        } else if !idle
-            && frames(&reply).any(|(tag, body)| tag == b'C' && body == b"COMMIT\0")
-        {
+        } else if !idle && frames(&reply).any(|(tag, body)| tag == b'C' && body == b"COMMIT\0") {
             // `COMMIT; BEGIN` or `COMMIT AND CHAIN`: publish the commit now.
             self.commit_journal()?;
         }
@@ -522,8 +528,10 @@ impl PGliteSession {
                     let _ = restore.call(&mut self.store, (sp,));
                 }
                 // PGlite signals POSTGRES_MAIN_LONGJMP via exit(100) on SQL errors.
-                if extract_exit_code(&err)==Some(100) || format!("{err:?}").contains("__POGDB_LONGJMP__") {
-                    self.store.data_mut().exit_code=None;
+                if extract_exit_code(&err) == Some(100)
+                    || format!("{err:?}").contains("__POGDB_LONGJMP__")
+                {
+                    self.store.data_mut().exit_code = None;
                     let _ = self.long_jmp.call(&mut self.store, ());
                 } else {
                     let stderr = self.stderr();
@@ -806,7 +814,9 @@ pub fn run_initdb(
         }
     };
     if code != 0 {
-        return Err(anyhow!("initdb exited with {code}\nstderr:\n{stderr}\nstdout:\n{stdout}"));
+        return Err(anyhow!(
+            "initdb exited with {code}\nstderr:\n{stderr}\nstdout:\n{stdout}"
+        ));
     }
 
     let final_vfs = std::mem::take(&mut store.data_mut().vfs);
@@ -842,7 +852,9 @@ fn register_child_locale_popen(store: &mut Store<HostState>, instance: &Instance
     let alloc = |store: &mut Store<HostState>, s: &str| -> Result<i32> {
         let mut b = s.as_bytes().to_vec();
         b.push(0);
-        let p = malloc.call(&mut *store, (b.len() as i32,)).map_err(|e| anyhow!("{e}"))?;
+        let p = malloc
+            .call(&mut *store, (b.len() as i32,))
+            .map_err(|e| anyhow!("{e}"))?;
         let d = mem.data_mut(&mut *store);
         d[p as usize..p as usize + b.len()].copy_from_slice(&b);
         Ok(p)
@@ -877,8 +889,12 @@ fn register_child_locale_popen(store: &mut Store<HostState>, instance: &Instance
         },
     );
 
-    let pop_idx = table.grow(&mut *store, 1, Ref::Func(Some(popen_cb))).map_err(|e| anyhow!("{e}"))?;
-    let pcl_idx = table.grow(&mut *store, 1, Ref::Func(Some(pclose_cb))).map_err(|e| anyhow!("{e}"))?;
+    let pop_idx = table
+        .grow(&mut *store, 1, Ref::Func(Some(popen_cb)))
+        .map_err(|e| anyhow!("{e}"))?;
+    let pcl_idx = table
+        .grow(&mut *store, 1, Ref::Func(Some(pclose_cb)))
+        .map_err(|e| anyhow!("{e}"))?;
     instance
         .get_typed_func::<(i32,), ()>(&mut *store, "pgl_set_popen_fn")
         .map_err(|e| anyhow!("{e}"))?
@@ -986,9 +1002,3 @@ pub fn parse_backend_frames(mut bytes: &[u8]) -> Vec<(char, Vec<u8>)> {
     }
     frames
 }
-
-
-
-
-
-

@@ -323,7 +323,9 @@ fn custom_name(raw: &str) -> Option<String> {
     let valid = raw.len() <= 128
         && raw.contains('.')
         && raw.split('.').all(|part| {
-            part.bytes().next().is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            part.bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
                 && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         });
     valid.then(|| raw.to_ascii_lowercase())
@@ -380,7 +382,10 @@ fn bind_values(frame: &[u8]) -> impl Iterator<Item = &str> {
     let mut rest = &frame[5..];
     let mut count = 0;
     for _ in 0..2 {
-        let end = rest.iter().position(|b| *b == 0).map_or(rest.len(), |n| n + 1);
+        let end = rest
+            .iter()
+            .position(|b| *b == 0)
+            .map_or(rest.len(), |n| n + 1);
         rest = &rest[end..];
     }
     let short = |rest: &mut &[u8]| {
@@ -621,8 +626,7 @@ fn is_pure_read_stmt(toks: &[Token]) -> bool {
     }
 
     // The replica reports itself as read only.
-    let asks_read_only =
-        |tok: &Token| matches!(tok, Token::Literal(l) if l.to_ascii_lowercase().contains("read_only"));
+    let asks_read_only = |tok: &Token| matches!(tok, Token::Literal(l) if l.to_ascii_lowercase().contains("read_only"));
     if toks.iter().any(asks_read_only) {
         return false;
     }
@@ -1020,7 +1024,8 @@ mod tests {
 
     #[test]
     fn detects_copy_from_stdin() {
-        let copy = |sql: &str| copy_in(&encode_simple_query(sql), &HashMap::new()).map(|c| c.format);
+        let copy =
+            |sql: &str| copy_in(&encode_simple_query(sql), &HashMap::new()).map(|c| c.format);
         assert_eq!(copy("COPY foo(a, b) FROM STDIN;"), Some(0));
         assert_eq!(copy("copy foo\n  from\n stdin csv"), Some(0));
         assert_eq!(

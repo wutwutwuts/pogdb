@@ -11,10 +11,10 @@ use serde::Deserialize;
 mod file;
 mod journal;
 mod storage;
-pub use storage::Storage;
 pub use file::FileData;
 use journal::Change;
 pub use journal::Journal;
+pub use storage::Storage;
 
 /// Embedded file-table manifest matching `pglite.data` for PGlite 0.5.17.
 const PGLITE_DATA_MANIFEST: &str = include_str!("../pglite-data-manifest.json");
@@ -591,9 +591,9 @@ impl MemVfs {
         }
         let size = self.nodes.get(&path).map_or(0, Node::size) as i64;
         let base = match whence {
-            0 => 0i64,     // SEEK_SET
+            0 => 0i64,       // SEEK_SET
             1 => cur as i64, // SEEK_CUR
-            2 => size,     // SEEK_END
+            2 => size,       // SEEK_END
             _ => return Err(errno::EINVAL),
         };
         let next = base + offset;
@@ -831,7 +831,12 @@ mod tests {
     fn basic_file_ops_and_dirs() {
         let mut vfs = MemVfs::new();
         let fd = vfs
-            .open(-100, "/tmp/hello.txt", oflags::O_CREAT | oflags::O_RDWR, 0o644)
+            .open(
+                -100,
+                "/tmp/hello.txt",
+                oflags::O_CREAT | oflags::O_RDWR,
+                0o644,
+            )
             .unwrap();
         assert_eq!(vfs.write(fd, b"hello pogdb").unwrap(), 11);
         assert_eq!(vfs.seek(fd, 0, 0).unwrap(), 0);
@@ -859,5 +864,3 @@ mod tests {
         assert!(vfs.read_file("/home/postgres/.pgpass").is_some());
     }
 }
-
-

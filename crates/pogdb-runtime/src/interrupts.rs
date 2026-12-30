@@ -59,7 +59,13 @@ pub fn on_tick(
             // SAFETY: the range is in bounds, and the guest is suspended on this
             // thread inside the epoch call, so nothing else accesses it. The guest
             // declares the flag volatile and the compiler reloads memory after calls.
-            unsafe { memory.data_ptr(&ctx).add(offset).cast::<[u8; 4]>().write([1, 0, 0, 0]) };
+            unsafe {
+                memory
+                    .data_ptr(&ctx)
+                    .add(offset)
+                    .cast::<[u8; 4]>()
+                    .write([1, 0, 0, 0])
+            };
         }
     }
     if requested || read_flag(&ctx, guest.cancel) {
@@ -206,7 +212,10 @@ fn read_imports(section: &mut Reader<'_>, symbols: &mut Symbols) -> Result<()> {
 
 /// Call `hook` first, then run the original body.
 fn prepend_call(body: &[u8], hook: usize) -> Result<Vec<u8>> {
-    let mut reader = Reader { bytes: body, pos: 0 };
+    let mut reader = Reader {
+        bytes: body,
+        pos: 0,
+    };
     for _ in 0..reader.uint()? {
         reader.uint()?;
         reader.byte()?;
@@ -234,12 +243,18 @@ fn sleep_body(poll: usize) -> Vec<u8> {
 pub fn add_hook(wasm: Vec<u8>) -> Result<Vec<u8>> {
     ensure!(wasm.starts_with(b"\0asm"), "not a WebAssembly module");
     let mut symbols = Symbols::default();
-    let mut module = Reader { bytes: &wasm, pos: 8 };
+    let mut module = Reader {
+        bytes: &wasm,
+        pos: 8,
+    };
     while module.pos < wasm.len() {
         let start = module.pos;
         let id = module.byte()?;
         let len = module.uint()?;
-        let mut section = Reader { bytes: module.take(len)?, pos: 0 };
+        let mut section = Reader {
+            bytes: module.take(len)?,
+            pos: 0,
+        };
         match id {
             2 => read_imports(&mut section, &mut symbols)?,
             7 => {
@@ -316,7 +331,8 @@ mod tests {
         let wasm = wat::parse_str(wat).unwrap();
         let module = Module::new(&engine, add_hook(wasm).unwrap()).unwrap();
         let mut store = Store::new(&engine, Vec::new());
-        let memory = wasmtime::Memory::new(&mut store, wasmtime::MemoryType::new(1, None).unwrap()).unwrap();
+        let memory =
+            wasmtime::Memory::new(&mut store, wasmtime::MemoryType::new(1, None).unwrap()).unwrap();
         let poll = wasmtime::Func::wrap(
             &mut store,
             |mut caller: Caller<'_, Vec<i32>>, _: i32, _: i32, ms: i32| {
@@ -337,7 +353,9 @@ mod tests {
             .get_typed_func::<(i32, i32, i32, i32), i32>(&mut store, "WaitLatch")
             .unwrap();
         assert_eq!(wait.call(&mut store, (0, 41, 250, 0)).unwrap(), 9);
-        let after = instance.get_typed_func::<(), i32>(&mut store, "after").unwrap();
+        let after = instance
+            .get_typed_func::<(), i32>(&mut store, "after")
+            .unwrap();
         assert_eq!(after.call(&mut store, ()).unwrap(), 5);
         assert_eq!(store.data(), &[-1, 250]);
     }

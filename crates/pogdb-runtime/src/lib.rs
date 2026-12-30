@@ -17,8 +17,8 @@ use std::time::Instant;
 use anyhow::{Result, anyhow};
 use host::{EXIT_SENTINEL_PREFIX, HostState};
 use pogdb_vfs::MemVfs;
-pub use wasmtime::{Engine, Module};
 use wasmtime::{Config as WasmConfig, Linker, Memory, MemoryType, Store};
+pub use wasmtime::{Engine, Module};
 
 /// Summary of a compiled PGlite WASM module.
 #[derive(Debug, Clone)]
@@ -125,9 +125,7 @@ pub fn instantiate_module(
         .instantiate(&mut store, module)
         .map_err(|e| anyhow!("failed to instantiate WASM module: {e}"))?;
 
-    if !provide_memory
-        && let Some(mem) = instance.get_memory(&mut store, "memory")
-    {
+    if !provide_memory && let Some(mem) = instance.get_memory(&mut store, "memory") {
         store.data_mut().memory = Some(mem);
     }
     if let Some(table) = instance.get_table(&mut store, "__indirect_function_table") {
@@ -148,15 +146,14 @@ pub fn instantiate_module(
 pub fn extract_exit_code(err: &wasmtime::Error) -> Option<i32> {
     // Use Debug formatting so Wasmtime's error cause chain is included.
     let msg = format!("{err:?}");
-    msg.find(EXIT_SENTINEL_PREFIX)
-        .and_then(|idx| {
-            let rest = &msg[idx + EXIT_SENTINEL_PREFIX.len()..];
-            let digits: String = rest
-                .chars()
-                .take_while(|c| c.is_ascii_digit() || *c == '-')
-                .collect();
-            digits.parse::<i32>().ok()
-        })
+    msg.find(EXIT_SENTINEL_PREFIX).and_then(|idx| {
+        let rest = &msg[idx + EXIT_SENTINEL_PREFIX.len()..];
+        let digits: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '-')
+            .collect();
+        digits.parse::<i32>().ok()
+    })
 }
 
 #[cfg(test)]
@@ -189,9 +186,13 @@ mod tests {
         println!(
             "initdb.wasm instantiated in {} ms (mem={} bytes)",
             t0.elapsed().as_millis(),
-            init_store.data().memory.map_or(0, |m| m.data_size(&init_store))
+            init_store
+                .data()
+                .memory
+                .map_or(0, |m| m.data_size(&init_store))
         );
-        if let Ok(ctors) = init_inst.get_typed_func::<(), ()>(&mut init_store, "__wasm_call_ctors") {
+        if let Ok(ctors) = init_inst.get_typed_func::<(), ()>(&mut init_store, "__wasm_call_ctors")
+        {
             let _ = ctors.call(&mut init_store, ());
         }
 
@@ -206,11 +207,18 @@ mod tests {
         println!(
             "pglite.wasm instantiated in {} ms (mem={} MB)",
             t1.elapsed().as_millis(),
-            pg_store.data().memory.map_or(0, |m| m.data_size(&pg_store) / (1024 * 1024))
+            pg_store
+                .data()
+                .memory
+                .map_or(0, |m| m.data_size(&pg_store) / (1024 * 1024))
         );
         assert!(pg_inst.get_func(&mut pg_store, "pgl_set_rw_cbs").is_some());
         assert!(pg_inst.get_func(&mut pg_store, "pgl_startPGlite").is_some());
-        assert!(pg_inst.get_func(&mut pg_store, "PostgresMainLoopOnce").is_some());
+        assert!(
+            pg_inst
+                .get_func(&mut pg_store, "PostgresMainLoopOnce")
+                .is_some()
+        );
     }
 
     #[test]

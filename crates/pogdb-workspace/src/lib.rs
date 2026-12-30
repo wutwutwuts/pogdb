@@ -76,7 +76,11 @@ fn image_id(file: &Path) -> Result<(u64, std::time::SystemTime)> {
 pub fn copy_cluster(src: &Path, dst: &Path) -> Result<()> {
     let image = src.join("cluster.zst");
     let log = src.join("changes.log");
-    ensure!(image.is_file(), "Missing cluster file at {}", image.display());
+    ensure!(
+        image.is_file(),
+        "Missing cluster file at {}",
+        image.display()
+    );
     if let Some(parent) = dst.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -146,8 +150,8 @@ impl ProjectLink {
         }
         let raw = fs::read_to_string(&path)
             .with_context(|| format!("failed to read {}", path.display()))?;
-        let link: Self = toml::from_str(&raw)
-            .with_context(|| format!("failed to parse {}", path.display()))?;
+        let link: Self =
+            toml::from_str(&raw).with_context(|| format!("failed to parse {}", path.display()))?;
         validate_label(&link.workspace)?;
         validate_label(&link.branch)?;
         Ok(Some(link))
@@ -212,11 +216,11 @@ mod tests {
 
         let snap = snapshot_dir(&paths, "default", "main", "s1");
         copy_cluster(&src, &snap).unwrap();
-        assert_eq!(list_clusters(&paths.workspaces_dir()).unwrap(), vec!["default"]);
         assert_eq!(
-            list_clusters(&src.join("snapshots")).unwrap(),
-            vec!["s1"]
+            list_clusters(&paths.workspaces_dir()).unwrap(),
+            vec!["default"]
         );
+        assert_eq!(list_clusters(&src.join("snapshots")).unwrap(), vec!["s1"]);
         assert_eq!(cluster_bytes(&snap), 18);
         assert!(remove_workspace(&paths, "default").is_err());
 
@@ -227,7 +231,10 @@ mod tests {
             vec!["app", "default"]
         );
         remove_workspace(&paths, "app").unwrap();
-        assert_eq!(list_clusters(&paths.workspaces_dir()).unwrap(), vec!["default"]);
+        assert_eq!(
+            list_clusters(&paths.workspaces_dir()).unwrap(),
+            vec!["default"]
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

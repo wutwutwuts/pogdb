@@ -284,12 +284,14 @@ mod tests {
         vfs.ftruncate(fd, 100_005).unwrap();
         vfs.mkdir("/tmp/pglite/base/dir", 0o700).unwrap();
         vfs.write_file("/tmp/pglite/base/dir/a", vec![3]);
-        vfs.rename("/tmp/pglite/base/dir", "/tmp/pglite/base/moved").unwrap();
+        vfs.rename("/tmp/pglite/base/dir", "/tmp/pglite/base/moved")
+            .unwrap();
         vfs.write_file("/tmp/pglite/base/gone", vec![4]);
         vfs.unlink("/tmp/pglite/base/gone").unwrap();
         vfs.write_file("/tmp/pglite/base/base/5/t3_1", vec![5]);
         vfs.write_file("/tmp/pglite/base/init.tmp", vec![6]);
-        vfs.rename("/tmp/pglite/base/init.tmp", "/tmp/pglite/base/init").unwrap();
+        vfs.rename("/tmp/pglite/base/init.tmp", "/tmp/pglite/base/init")
+            .unwrap();
         vfs.journal.as_mut().unwrap().commit()?;
         // Larger than one spill, never committed.
         for _ in 0..3 {
@@ -302,7 +304,10 @@ mod tests {
             assert_eq!(vfs.read_file("/tmp/pglite/base/moved/a"), Some(vec![3]));
             assert_eq!(vfs.read_file("/tmp/pglite/base/init"), Some(vec![6]));
             for path in ["gone", "dir", "dir/a", "init.tmp", "base/5/t3_1"] {
-                assert!(vfs.stat(&format!("/tmp/pglite/base/{path}")).is_err(), "{path}");
+                assert!(
+                    vfs.stat(&format!("/tmp/pglite/base/{path}")).is_err(),
+                    "{path}"
+                );
             }
         };
         drop(vfs);
@@ -335,7 +340,11 @@ mod tests {
         let good = fs::read(&log)?;
         for cut in ends[1]..ends[2] {
             fs::write(&log, &good[..cut])?;
-            assert_eq!(reload(&dir)?.read_file(CONTROL), Some(vec![3; 500]), "cut {cut}");
+            assert_eq!(
+                reload(&dir)?.read_file(CONTROL),
+                Some(vec![3; 500]),
+                "cut {cut}"
+            );
         }
         // Damage before a later commit is not a torn write.
         let mut bad = good.clone();
@@ -364,7 +373,10 @@ mod tests {
         vfs.journal.as_mut().unwrap().commit()?;
         drop(vfs);
         assert_eq!(reload(&dir)?.read_file(CONTROL), Some(vec![8]));
-        assert_eq!(fs::read(dir.join("snapshots/before-upgrade").join(IMAGE))?, old);
+        assert_eq!(
+            fs::read(dir.join("snapshots/before-upgrade").join(IMAGE))?,
+            old
+        );
         fs::remove_dir_all(dir)?;
         Ok(())
     }

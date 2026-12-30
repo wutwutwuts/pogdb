@@ -15,17 +15,56 @@ type Ctx<'a> = Caller<'a, HostState>;
 
 /// `pg_enc` order in PostgreSQL 18.
 const ENCODINGS: [&str; 42] = [
-    "SQL_ASCII", "EUC_JP", "EUC_CN", "EUC_KR", "EUC_TW", "EUC_JIS_2004", "UTF8",
-    "MULE_INTERNAL", "LATIN1", "LATIN2", "LATIN3", "LATIN4", "LATIN5", "LATIN6", "LATIN7",
-    "LATIN8", "LATIN9", "LATIN10", "WIN1256", "WIN1258", "WIN866", "WIN874", "KOI8R", "WIN1251",
-    "WIN1252", "ISO_8859_5", "ISO_8859_6", "ISO_8859_7", "ISO_8859_8", "WIN1250", "WIN1253",
-    "WIN1254", "WIN1255", "WIN1257", "KOI8U", "SJIS", "BIG5", "GBK", "UHC", "GB18030", "JOHAB",
+    "SQL_ASCII",
+    "EUC_JP",
+    "EUC_CN",
+    "EUC_KR",
+    "EUC_TW",
+    "EUC_JIS_2004",
+    "UTF8",
+    "MULE_INTERNAL",
+    "LATIN1",
+    "LATIN2",
+    "LATIN3",
+    "LATIN4",
+    "LATIN5",
+    "LATIN6",
+    "LATIN7",
+    "LATIN8",
+    "LATIN9",
+    "LATIN10",
+    "WIN1256",
+    "WIN1258",
+    "WIN866",
+    "WIN874",
+    "KOI8R",
+    "WIN1251",
+    "WIN1252",
+    "ISO_8859_5",
+    "ISO_8859_6",
+    "ISO_8859_7",
+    "ISO_8859_8",
+    "WIN1250",
+    "WIN1253",
+    "WIN1254",
+    "WIN1255",
+    "WIN1257",
+    "KOI8U",
+    "SJIS",
+    "BIG5",
+    "GBK",
+    "UHC",
+    "GB18030",
+    "JOHAB",
     "SHIFT_JIS_2004",
 ];
 const UTF8: i32 = 6;
 
 fn encoding_name(encoding: i32) -> &'static str {
-    ENCODINGS.get(encoding as usize).copied().unwrap_or("unknown")
+    ENCODINGS
+        .get(encoding as usize)
+        .copied()
+        .unwrap_or("unknown")
 }
 
 /// Length of the character at the start of `bytes`, from its leading bytes.
@@ -64,7 +103,8 @@ fn next_char(encoding: i32, bytes: &[u8]) -> Option<&[u8]> {
 }
 
 fn code(char: &[u8]) -> u32 {
-    char.iter().fold(0, |code, byte| code << 8 | u32::from(*byte))
+    char.iter()
+        .fold(0, |code, byte| code << 8 | u32::from(*byte))
 }
 
 fn push_code(out: &mut Vec<u8>, code: u32) {
@@ -137,7 +177,10 @@ enum Stop {
 }
 
 fn convert(caller: &mut Ctx<'_>, input: &[u8], how: &Conversion) -> Result<(Vec<u8>, usize, Stop)> {
-    let memory = caller.data().memory.ok_or_else(|| wasmtime::Error::msg("missing memory"))?;
+    let memory = caller
+        .data()
+        .memory
+        .ok_or_else(|| wasmtime::Error::msg("missing memory"))?;
     let mut out = Vec::with_capacity(input.len() + input.len() / 2);
     let mut at = 0;
     while at < input.len() {
@@ -169,8 +212,14 @@ fn convert(caller: &mut Ctx<'_>, input: &[u8], how: &Conversion) -> Result<(Vec<
                 continue;
             }
         }
-        let mut converted = if how.map == 0 { 0 } else { radix(data, how.map, char) };
-        if converted == 0 && how.from != UTF8 && how.combined != 0
+        let mut converted = if how.map == 0 {
+            0
+        } else {
+            radix(data, how.map, char)
+        };
+        if converted == 0
+            && how.from != UTF8
+            && how.combined != 0
             && let Some(row) = combined(data, how.combined, how.combined_rows, &[code(char)])
         {
             push_code(&mut out, row[1]);
@@ -227,11 +276,17 @@ fn raise(caller: &mut Ctx<'_>, sqlstate: &str, message: &str) -> wasmtime::Error
         free.call(&mut *caller, text)?;
         finish.call(&mut *caller, (0, 0, 0))
     })();
-    result.err().unwrap_or_else(|| wasmtime::Error::msg(message.to_owned()))
+    result
+        .err()
+        .unwrap_or_else(|| wasmtime::Error::msg(message.to_owned()))
 }
 
 fn hex(encoding: i32, bytes: &[u8]) -> String {
-    let len = if bytes.is_empty() { 0 } else { char_len(encoding, bytes).min(bytes.len()) };
+    let len = if bytes.is_empty() {
+        0
+    } else {
+        char_len(encoding, bytes).min(bytes.len())
+    };
     let hex: Vec<_> = bytes[..len].iter().map(|b| format!("0x{b:02x}")).collect();
     hex.join(" ")
 }
@@ -257,10 +312,23 @@ fn untranslatable(caller: &mut Ctx<'_>, from: i32, to: i32, bytes: &[u8]) -> was
 
 /// Body of `UtfToLocal` and `LocalToUtf`; returns the input bytes consumed.
 fn convert_call(caller: &mut Ctx<'_>, args: &[i32], to_utf: bool) -> Result<i32> {
-    let [input, len, output, map, combined, rows, function, encoding, no_error] = args else {
+    let [
+        input,
+        len,
+        output,
+        map,
+        combined,
+        rows,
+        function,
+        encoding,
+        no_error,
+    ] = args
+    else {
         return Err(wasmtime::Error::msg("unexpected conversion arguments"));
     };
-    let input = caller.data().read_bytes(&*caller, *input, (*len).max(0) as usize);
+    let input = caller
+        .data()
+        .read_bytes(&*caller, *input, (*len).max(0) as usize);
     let how = Conversion {
         from: if to_utf { *encoding } else { UTF8 },
         to: if to_utf { UTF8 } else { *encoding },
@@ -280,7 +348,10 @@ fn convert_call(caller: &mut Ctx<'_>, args: &[i32], to_utf: bool) -> Result<i32>
         }
     }
     out.push(0);
-    let memory = caller.data().memory.ok_or_else(|| wasmtime::Error::msg("missing memory"))?;
+    let memory = caller
+        .data()
+        .memory
+        .ok_or_else(|| wasmtime::Error::msg("missing memory"))?;
     memory.write(&mut *caller, *output as u32 as usize, &out)?;
     Ok(used as i32)
 }
@@ -294,11 +365,28 @@ fn inert(name: &str) -> Option<i32> {
         | "setsockopt" | "shutdown" | "socket" | "tcgetattr" | "tcsetattr" | "vfork"
         | "waitpid" => -1,
         // Nothing to do, or a null pointer that callers already handle.
-        "_exit" | "explicit_bzero" | "freopen" | "gethostbyname" | "madvise"
-        | "pthread_attr_init" | "pthread_attr_setdetachstate" | "pthread_sigmask"
-        | "pthread_spin_destroy" | "pthread_spin_init" | "pthread_spin_lock"
-        | "pthread_spin_unlock" | "rewind" | "sched_yield" | "setbuf" | "sigaddset"
-        | "sigemptyset" | "sigismember" | "signal" | "sigpending" | "sigwait" | "vprintf"
+        "_exit"
+        | "explicit_bzero"
+        | "freopen"
+        | "gethostbyname"
+        | "madvise"
+        | "pthread_attr_init"
+        | "pthread_attr_setdetachstate"
+        | "pthread_sigmask"
+        | "pthread_spin_destroy"
+        | "pthread_spin_init"
+        | "pthread_spin_lock"
+        | "pthread_spin_unlock"
+        | "rewind"
+        | "sched_yield"
+        | "setbuf"
+        | "sigaddset"
+        | "sigemptyset"
+        | "sigismember"
+        | "signal"
+        | "sigpending"
+        | "sigwait"
+        | "vprintf"
         | "vsyslog" => 0,
         _ => return None,
     })
@@ -309,15 +397,23 @@ fn call(caller: &mut Ctx<'_>, name: &str, args: &[i32]) -> Result<i32> {
         ("UtfToLocal", _) => convert_call(caller, args, false),
         ("LocalToUtf", _) => convert_call(caller, args, true),
         ("pg_utf8_islegal", [text, len]) => {
-            let bytes = caller.data().read_bytes(&*caller, *text, (*len).max(0) as usize);
-            Ok(i32::from(!bytes.is_empty() && std::str::from_utf8(&bytes).is_ok()))
+            let bytes = caller
+                .data()
+                .read_bytes(&*caller, *text, (*len).max(0) as usize);
+            Ok(i32::from(
+                !bytes.is_empty() && std::str::from_utf8(&bytes).is_ok(),
+            ))
         }
         ("report_invalid_encoding", [encoding, text, len]) => {
-            let bytes = caller.data().read_bytes(&*caller, *text, (*len).max(0) as usize);
+            let bytes = caller
+                .data()
+                .read_bytes(&*caller, *text, (*len).max(0) as usize);
             Err(invalid(caller, *encoding, &bytes))
         }
         ("report_untranslatable_char", [from, to, text, len]) => {
-            let bytes = caller.data().read_bytes(&*caller, *text, (*len).max(0) as usize);
+            let bytes = caller
+                .data()
+                .read_bytes(&*caller, *text, (*len).max(0) as usize);
             Err(untranslatable(caller, *from, *to, &bytes))
         }
         ("islower", [c]) => Ok(i32::from((0x61..=0x7A).contains(c))),
@@ -337,7 +433,9 @@ fn leading_integer(text: &str) -> i64 {
     let text = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
     let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
     let digits = unsigned.bytes().take_while(u8::is_ascii_digit);
-    let value = digits.fold(0i64, |n, d| n.saturating_mul(10).saturating_add((d - b'0').into()));
+    let value = digits.fold(0i64, |n, d| {
+        n.saturating_mul(10).saturating_add((d - b'0').into())
+    });
     if text.starts_with('-') { -value } else { value }
 }
 
@@ -387,12 +485,18 @@ mod tests {
     fn splits_characters_by_encoding() {
         let id = |name: &str| ENCODINGS.iter().position(|n| *n == name).unwrap() as i32;
         assert_eq!(id("UTF8"), UTF8);
-        assert_eq!((id("WIN874"), id("SJIS"), id("SHIFT_JIS_2004")), (21, 35, 41));
+        assert_eq!(
+            (id("WIN874"), id("SJIS"), id("SHIFT_JIS_2004")),
+            (21, 35, 41)
+        );
         assert_eq!(next_char(UTF8, "กข".as_bytes()), Some("ก".as_bytes()));
         assert_eq!(next_char(UTF8, &[0xE0, 0xB8]), None);
         assert_eq!(next_char(UTF8, &[0xA1]), None);
         assert_eq!(next_char(id("WIN874"), &[0xA1, 0xA2]), Some(&[0xA1][..]));
-        assert_eq!(next_char(id("SJIS"), &[0x82, 0xA0, 0x41]), Some(&[0x82, 0xA0][..]));
+        assert_eq!(
+            next_char(id("SJIS"), &[0x82, 0xA0, 0x41]),
+            Some(&[0x82, 0xA0][..])
+        );
         assert_eq!(next_char(id("SJIS"), &[0xB1, 0x41]), Some(&[0xB1][..]));
         assert_eq!(next_char(id("GB18030"), &[0x81, 0x30, 0x81]), None);
     }
@@ -401,7 +505,8 @@ mod tests {
     fn reads_guest_tables() {
         // One 1-byte entry: 0xA1 -> 0xE0B881, stored at index 3 of `chars32`.
         let mut memory = vec![0u8; 128];
-        let mut put = |at: usize, value: u32| memory[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        let mut put =
+            |at: usize, value: u32| memory[at..at + 4].copy_from_slice(&value.to_le_bytes());
         put(4, 64);
         put(8, 3);
         put(64 + 12, 0xE0_B8_81);

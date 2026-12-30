@@ -24,7 +24,11 @@ pub(super) fn api_get(config: &Config, path: &str) -> Result<Option<Value>> {
         Ok(resp) => Ok(Some(serde_json::from_str(&resp.into_string()?)?)),
         Err(ureq::Error::Transport(_)) => Ok(None),
         Err(ureq::Error::Status(_, resp)) => {
-            bail!("{}", resp.into_string().unwrap_or_else(|_| "request failed".into()))
+            bail!(
+                "{}",
+                resp.into_string()
+                    .unwrap_or_else(|_| "request failed".into())
+            )
         }
     }
 }
@@ -40,12 +44,21 @@ fn api_post(config: &Config, path: &str, body: &Value, timeout_secs: u64) -> Res
         Ok(resp) => Ok(Some(serde_json::from_str(&resp.into_string()?)?)),
         Err(ureq::Error::Transport(_)) => Ok(None),
         Err(ureq::Error::Status(_, resp)) => {
-            bail!("{}", resp.into_string().unwrap_or_else(|_| "request failed".into()))
+            bail!(
+                "{}",
+                resp.into_string()
+                    .unwrap_or_else(|_| "request failed".into())
+            )
         }
     }
 }
 
-pub(super) fn require_daemon(config: &Config, path: &str, body: &Value, timeout_secs: u64) -> Result<Value> {
+pub(super) fn require_daemon(
+    config: &Config,
+    path: &str,
+    body: &Value,
+    timeout_secs: u64,
+) -> Result<Value> {
     api_post(config, path, body, timeout_secs)?
         .context("pogdb is not running. Start it with `pogdb` or `pogdb up`.")
 }
@@ -91,7 +104,10 @@ pub fn status(paths: &PogdbPaths, json_out: bool) -> Result<()> {
     } else {
         dim("stopped")
     };
-    println!("{}  {state}", bold(&format!("pogdb {}", env!("CARGO_PKG_VERSION"))));
+    println!(
+        "{}  {state}",
+        bold(&format!("pogdb {}", env!("CARGO_PKG_VERSION")))
+    );
     println!();
     if let Some(m) = &manage {
         let active_ws = m["workspace"].as_str().unwrap_or("default");
@@ -99,11 +115,24 @@ pub fn status(paths: &PogdbPaths, json_out: bool) -> Result<()> {
         print_kv("workspace", &format!("{active_ws} ({active_br})"));
         print_kv(
             "postgres",
-            &accent(&ws::local_url("127.0.0.1", config.server.pg_port, active_ws)),
+            &accent(&ws::local_url(
+                "127.0.0.1",
+                config.server.pg_port,
+                active_ws,
+            )),
         );
-        print_kv("studio", &format!("http://127.0.0.1:{}", config.server.ui_port));
+        print_kv(
+            "studio",
+            &format!("http://127.0.0.1:{}", config.server.ui_port),
+        );
     } else {
-        print_kv("ports", &format!("pg {}, studio {}", config.server.pg_port, config.server.ui_port));
+        print_kv(
+            "ports",
+            &format!(
+                "pg {}, studio {}",
+                config.server.pg_port, config.server.ui_port
+            ),
+        );
     }
     print_kv(
         "saved",
@@ -122,7 +151,10 @@ pub fn ls(paths: &PogdbPaths) -> Result<()> {
         .ok()
         .flatten();
     let active_ws = active.as_ref().and_then(|m| m["workspace"].as_str());
-    let active_br = active.as_ref().and_then(|m| m["branch"].as_str()).unwrap_or("main");
+    let active_br = active
+        .as_ref()
+        .and_then(|m| m["branch"].as_str())
+        .unwrap_or("main");
     let items = ws::list_clusters(&paths.workspaces_dir())?;
     if items.is_empty() {
         println!("{}", dim("No saved workspaces yet."));
@@ -184,7 +216,11 @@ pub fn link(name: Option<String>) -> Result<()> {
                 .take(48)
                 .collect();
             let sanitized = sanitized.trim_matches('-');
-            ws::validate_label(if sanitized.is_empty() { "default" } else { sanitized })?
+            ws::validate_label(if sanitized.is_empty() {
+                "default"
+            } else {
+                sanitized
+            })?
         }
     };
     let link = ws::ProjectLink {
@@ -192,7 +228,14 @@ pub fn link(name: Option<String>) -> Result<()> {
         branch: "main".into(),
     };
     let path = link.save(&cwd)?;
-    print_kv("linked", &format!("{}  {}", accent(&workspace), dim(&path.display().to_string())));
+    print_kv(
+        "linked",
+        &format!(
+            "{}  {}",
+            accent(&workspace),
+            dim(&path.display().to_string())
+        ),
+    );
     Ok(())
 }
 
@@ -209,17 +252,36 @@ pub fn create(
         let label = ws::validate_label(label)?;
         let src = ws::snapshot_dir(paths, "default", "main", &label);
         ws::copy_cluster(&src, &ws::workspace_dir(paths, &name))?;
-        print_kv("created", &format!("{}  {}", accent(&name), dim(&format!("from snapshot {label}"))));
+        print_kv(
+            "created",
+            &format!(
+                "{}  {}",
+                accent(&name),
+                dim(&format!("from snapshot {label}"))
+            ),
+        );
         return Ok(());
     }
     if let Some(branch) = from_branch {
         let branch = ws::validate_label(branch)?;
         let src = ws::branch_dir(paths, "default", &branch);
         ws::copy_cluster(&src, &ws::workspace_dir(paths, &name))?;
-        print_kv("created", &format!("{}  {}", accent(&name), dim(&format!("from branch {branch}"))));
+        print_kv(
+            "created",
+            &format!(
+                "{}  {}",
+                accent(&name),
+                dim(&format!("from branch {branch}"))
+            ),
+        );
         return Ok(());
     }
-    require_daemon(&config, "manage", &json!({"action":"create","name":name}), 60)?;
+    require_daemon(
+        &config,
+        "manage",
+        &json!({"action":"create","name":name}),
+        60,
+    )?;
     print_kv("created", &accent(&name));
     Ok(())
 }
@@ -234,7 +296,12 @@ pub fn snapshot(paths: &PogdbPaths, name: &str, label: Option<&str>) -> Result<(
     if let Some(active) = api_post(&config, "manage", &json!({"action":"status"}), 3)?
         && active["workspace"].as_str() == Some(name.as_str())
     {
-        require_daemon(&config, "manage", &json!({"action":"snapshot","name":snap}), 30)?;
+        require_daemon(
+            &config,
+            "manage",
+            &json!({"action":"snapshot","name":snap}),
+            30,
+        )?;
     } else {
         let src = ws::ensure_workspace_exists(paths, &name)?;
         let dst = ws::snapshot_dir(paths, &name, "main", &snap);
@@ -248,7 +315,12 @@ pub fn restore(paths: &PogdbPaths, name: &str, label: &str) -> Result<()> {
     let config = Config::load(&paths.config_file())?;
     let name = ws::validate_label(name)?;
     let label = ws::validate_label(label)?;
-    require_daemon(&config, "manage", &json!({"action":"restore","workspace":name,"name":label}), 60)?;
+    require_daemon(
+        &config,
+        "manage",
+        &json!({"action":"restore","workspace":name,"name":label}),
+        60,
+    )?;
     print_kv("restored", &format!("{}  {}", accent(&label), dim(&name)));
     Ok(())
 }
@@ -266,7 +338,12 @@ pub fn branch(paths: &PogdbPaths, name: &str, branch: &str, from: Option<&str>) 
     } else if let Some(active) = api_post(&config, "manage", &json!({"action":"status"}), 3)?
         && active["workspace"].as_str() == Some(name.as_str())
     {
-        require_daemon(&config, "manage", &json!({"action":"branch","name":branch}), 30)?;
+        require_daemon(
+            &config,
+            "manage",
+            &json!({"action":"branch","name":branch}),
+            30,
+        )?;
     } else {
         let src = ws::ensure_workspace_exists(paths, &name)?;
         let dst = ws::branch_dir(paths, &name, &branch);
@@ -279,8 +356,17 @@ pub fn branch(paths: &PogdbPaths, name: &str, branch: &str, from: Option<&str>) 
 pub fn reset(paths: &PogdbPaths, name: &str, hard: bool) -> Result<()> {
     let config = Config::load(&paths.config_file())?;
     let name = ws::validate_label(name)?;
-    require_daemon(&config, "manage", &json!({"action":"reset","workspace":name,"hard":hard}), 60)?;
-    let mode = if hard { "hard reset" } else { "reset (safety snapshot saved)" };
+    require_daemon(
+        &config,
+        "manage",
+        &json!({"action":"reset","workspace":name,"hard":hard}),
+        60,
+    )?;
+    let mode = if hard {
+        "hard reset"
+    } else {
+        "reset (safety snapshot saved)"
+    };
     print_kv("reset", &format!("{}  {}", accent(&name), dim(mode)));
     Ok(())
 }
@@ -299,14 +385,26 @@ pub fn rm(paths: &PogdbPaths, name: &str, force: bool) -> Result<()> {
             return Ok(());
         }
     }
-    if api_post(&config, "manage", &json!({"action":"remove","name":name}), 15)?.is_none() {
+    if api_post(
+        &config,
+        "manage",
+        &json!({"action":"remove","name":name}),
+        15,
+    )?
+    .is_none()
+    {
         ws::remove_workspace(paths, &name)?;
     }
     print_kv("removed", &warn_text(&name));
     Ok(())
 }
 
-pub fn sql(paths: &PogdbPaths, name: &str, query: Option<String>, file: Option<String>) -> Result<()> {
+pub fn sql(
+    paths: &PogdbPaths,
+    name: &str,
+    query: Option<String>,
+    file: Option<String>,
+) -> Result<()> {
     let config = Config::load(&paths.config_file())?;
     let text = match (query, file) {
         (Some(q), None) => q,
@@ -322,7 +420,12 @@ pub fn sql(paths: &PogdbPaths, name: &str, query: Option<String>, file: Option<S
     };
     let status = require_daemon(&config, "manage", &json!({"action":"status"}), 3)?;
     let revision = status["revision"].as_u64();
-    let result = require_daemon(&config, "query", &json!({"sql": text, "workspace": name, "revision": revision}), 60)?;
+    let result = require_daemon(
+        &config,
+        "query",
+        &json!({"sql": text, "workspace": name, "revision": revision}),
+        60,
+    )?;
     print_query_result(&result);
     Ok(())
 }
@@ -352,7 +455,12 @@ pub fn shell(paths: &PogdbPaths, name: &str) -> Result<()> {
         if matches!(trimmed, "\\q" | "exit" | "quit") {
             break;
         }
-        match require_daemon(&config, "query", &json!({"sql": trimmed, "workspace": name, "revision": revision}), 60) {
+        match require_daemon(
+            &config,
+            "query",
+            &json!({"sql": trimmed, "workspace": name, "revision": revision}),
+            60,
+        ) {
             Ok(result) => print_query_result(&result),
             Err(err) => eprintln!("{}", err_text(&format!("{err:#}"))),
         }

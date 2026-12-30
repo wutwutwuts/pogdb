@@ -26,7 +26,9 @@ fn register_wasi(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
         "proc_exit",
         |mut caller: Caller<'_, HostState>, code: i32| -> wasmtime::Result<()> {
             caller.data_mut().exit_code = Some(code);
-            Err(wasmtime::Error::msg(format!("{EXIT_SENTINEL_PREFIX}{code}")))
+            Err(wasmtime::Error::msg(format!(
+                "{EXIT_SENTINEL_PREFIX}{code}"
+            )))
         },
     ))?;
 
@@ -290,14 +292,16 @@ fn register_emscripten_env(linker: &mut Linker<HostState>) -> anyhow::Result<()>
         "exit",
         |mut caller: Caller<'_, HostState>, code: i32| -> wasmtime::Result<()> {
             caller.data_mut().exit_code = Some(code);
-            Err(wasmtime::Error::msg(format!("{EXIT_SENTINEL_PREFIX}{code}")))
+            Err(wasmtime::Error::msg(format!(
+                "{EXIT_SENTINEL_PREFIX}{code}"
+            )))
         },
     ))?;
-    map_err(linker.func_wrap(
-        "env",
-        "_abort_js",
-        || -> wasmtime::Result<()> { Err(wasmtime::Error::msg("emscripten _abort_js")) },
-    ))?;
+    map_err(
+        linker.func_wrap("env", "_abort_js", || -> wasmtime::Result<()> {
+            Err(wasmtime::Error::msg("emscripten _abort_js"))
+        }),
+    )?;
     map_err(linker.func_wrap(
         "env",
         "__assert_fail",
@@ -327,9 +331,11 @@ fn register_emscripten_env(linker: &mut Linker<HostState>) -> anyhow::Result<()>
             caller.data_mut().temp_ret0 = val;
         },
     ))?;
-    map_err(linker.func_wrap("env", "getTempRet0", |caller: Caller<'_, HostState>| -> i32 {
-        caller.data().temp_ret0
-    }))?;
+    map_err(linker.func_wrap(
+        "env",
+        "getTempRet0",
+        |caller: Caller<'_, HostState>| -> i32 { caller.data().temp_ret0 },
+    ))?;
     map_err(linker.func_wrap("env", "emscripten_date_now", || -> f64 {
         // Keep sub-millisecond digits: gettimeofday() reports microseconds.
         unix_nanos() as f64 / 1_000_000.0
@@ -337,9 +343,11 @@ fn register_emscripten_env(linker: &mut Linker<HostState>) -> anyhow::Result<()>
     map_err(linker.func_wrap("env", "emscripten_get_now", || -> f64 {
         (unix_nanos() as f64) / 1_000_000.0
     }))?;
-    map_err(linker.func_wrap("env", "emscripten_get_heap_max", || -> i32 {
-        i32::MAX & !0xFFFF
-    }))?;
+    map_err(
+        linker.func_wrap("env", "emscripten_get_heap_max", || -> i32 {
+            i32::MAX & !0xFFFF
+        }),
+    )?;
     map_err(linker.func_wrap(
         "env",
         "emscripten_resize_heap",
@@ -359,9 +367,7 @@ fn register_emscripten_env(linker: &mut Linker<HostState>) -> anyhow::Result<()>
     map_err(linker.func_wrap(
         "env",
         crate::interrupts::HOOK_IMPORT,
-        |mut caller: Caller<'_, HostState>| {
-            crate::interrupts::on_process_interrupts(&mut caller)
-        },
+        |mut caller: Caller<'_, HostState>| crate::interrupts::on_process_interrupts(&mut caller),
     ))?;
     map_err(linker.func_wrap(
         "env",
@@ -372,7 +378,9 @@ fn register_emscripten_env(linker: &mut Linker<HostState>) -> anyhow::Result<()>
                 .and_then(|t| t.get(&mut caller, fp as u64))
                 .and_then(|r| r.as_func().flatten().copied());
             if let Some(handler) = handler {
-                handler.typed::<(i32,), ()>(&caller)?.call(&mut caller, (sig,))?;
+                handler
+                    .typed::<(i32,), ()>(&caller)?
+                    .call(&mut caller, (sig,))?;
             }
             Ok(())
         },
@@ -531,7 +539,12 @@ fn register_syscalls(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
     map_err(linker.func_wrap(
         "env",
         "__syscall_faccessat",
-        |caller: Caller<'_, HostState>, dirfd: i32, path_ptr: i32, _mode: i32, _flags: i32| -> i32 {
+        |caller: Caller<'_, HostState>,
+         dirfd: i32,
+         path_ptr: i32,
+         _mode: i32,
+         _flags: i32|
+         -> i32 {
             let path = caller.data().read_cstr(&caller, path_ptr);
             let full = caller.data().vfs.resolve_at(dirfd, &path);
             match caller.data().vfs.stat(&full) {
@@ -697,7 +710,11 @@ fn register_syscalls(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
                 Ok(e) => e,
                 Err(e) => return -e,
             };
-            let start_idx = caller.data().vfs.get_fd(fd).map_or(0, |f| f.offset as usize);
+            let start_idx = caller
+                .data()
+                .vfs
+                .get_fd(fd)
+                .map_or(0, |f| f.offset as usize);
             let mem = caller.data().memory;
             let mut written = 0usize;
             let mut idx = start_idx;
@@ -805,7 +822,11 @@ fn register_syscalls(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
         "__syscall_fchownat",
         |_d: i32, _p: i32, _u: i32, _g: i32, _f: i32| -> i32 { 0 },
     ))?;
-    map_err(linker.func_wrap("env", "__syscall_fchown32", |_f: i32, _u: i32, _g: i32| -> i32 { 0 }))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_fchown32",
+        |_f: i32, _u: i32, _g: i32| -> i32 { 0 },
+    ))?;
     map_err(linker.func_wrap(
         "env",
         "__syscall_truncate64",
@@ -828,7 +849,11 @@ fn register_syscalls(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
         },
     ))?;
     map_err(linker.func_wrap("env", "__syscall_fdatasync", |_fd: i32| -> i32 { 0 }))?;
-    map_err(linker.func_wrap("env", "__syscall_fadvise64", |_f: i32, _o: i64, _l: i64, _a: i32| -> i32 { 0 }))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_fadvise64",
+        |_f: i32, _o: i64, _l: i64, _a: i32| -> i32 { 0 },
+    ))?;
     map_err(linker.func_wrap(
         "env",
         "__syscall_fallocate",
@@ -849,18 +874,38 @@ fn register_syscalls(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
             0
         },
     ))?;
-    map_err(linker.func_wrap("env", "__syscall_fcntl64", |_fd: i32, _cmd: i32, _arg: i32| -> i32 { 0 }))?;
-    map_err(linker.func_wrap("env", "__syscall_ioctl", |_fd: i32, _req: i32, _arg: i32| -> i32 { 0 }))?;
-    map_err(linker.func_wrap("env", "__syscall_utimensat", |_d: i32, _p: i32, _t: i32, _f: i32| -> i32 { 0 }))?;
-    map_err(linker.func_wrap("env", "__syscall_umask", |mut caller: Caller<'_, HostState>, mask: i32| -> i32 {
-        caller.data_mut().vfs.set_umask(mask as u32) as i32
-    }))?;
-    map_err(linker.func_wrap("env", "__syscall_dup", |mut caller: Caller<'_, HostState>, fd: i32| -> i32 {
-        match caller.data_mut().vfs.dup(fd) {
-            Ok(n) => n,
-            Err(e) => -e,
-        }
-    }))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_fcntl64",
+        |_fd: i32, _cmd: i32, _arg: i32| -> i32 { 0 },
+    ))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_ioctl",
+        |_fd: i32, _req: i32, _arg: i32| -> i32 { 0 },
+    ))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_utimensat",
+        |_d: i32, _p: i32, _t: i32, _f: i32| -> i32 { 0 },
+    ))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_umask",
+        |mut caller: Caller<'_, HostState>, mask: i32| -> i32 {
+            caller.data_mut().vfs.set_umask(mask as u32) as i32
+        },
+    ))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_dup",
+        |mut caller: Caller<'_, HostState>, fd: i32| -> i32 {
+            match caller.data_mut().vfs.dup(fd) {
+                Ok(n) => n,
+                Err(e) => -e,
+            }
+        },
+    ))?;
     map_err(linker.func_wrap(
         "env",
         "__syscall_dup3",
@@ -889,13 +934,17 @@ fn register_syscalls(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
     ))?;
     // Nothing is ever readable. Sleep in short steps so pg_sleep() stays
     // cancellable without spinning. Callers check the clock and wait again.
-    map_err(linker.func_wrap("env", "__syscall_poll", |_fds: i32, _nfds: i32, ms: i32| -> i32 {
-        if ms != 0 {
-            let step = if ms < 0 { 10 } else { ms.min(10) };
-            std::thread::sleep(std::time::Duration::from_millis(step as u64));
-        }
-        0
-    }))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__syscall_poll",
+        |_fds: i32, _nfds: i32, ms: i32| -> i32 {
+            if ms != 0 {
+                let step = if ms < 0 { 10 } else { ms.min(10) };
+                std::thread::sleep(std::time::Duration::from_millis(step as u64));
+            }
+            0
+        },
+    ))?;
     map_err(linker.func_wrap("env", "__syscall_getuid32", || -> i32 { 0 }))?;
     map_err(linker.func_wrap("env", "__syscall_geteuid32", || -> i32 { 0 }))?;
     map_err(linker.func_wrap("env", "__syscall_getgid32", || -> i32 { 0 }))?;
@@ -1134,11 +1183,7 @@ fn read_bytes_raw(
     }
 }
 
-fn read_u32_raw(
-    mem: Option<wasmtime::Memory>,
-    store: &impl wasmtime::AsContext,
-    ptr: i32,
-) -> u32 {
+fn read_u32_raw(mem: Option<wasmtime::Memory>, store: &impl wasmtime::AsContext, ptr: i32) -> u32 {
     let b = read_bytes_raw(mem, store, ptr, 4);
     if b.len() < 4 {
         0

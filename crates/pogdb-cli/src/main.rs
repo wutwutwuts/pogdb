@@ -218,7 +218,12 @@ fn run(cli: Cli) -> Result<()> {
 
         Command::Up { ephemeral, .. } => up(&paths, ephemeral, interactive),
         Command::Down => {
-            println!("{}", dim("Stop the running pogdb window or press Ctrl+C in the terminal that started it."));
+            println!(
+                "{}",
+                dim(
+                    "Stop the running pogdb window or press Ctrl+C in the terminal that started it."
+                )
+            );
             Ok(())
         }
         Command::Status { json } => commands::status(&paths, json),
@@ -226,7 +231,12 @@ fn run(cli: Cli) -> Result<()> {
             name,
             from_snapshot,
             from_branch,
-        } => commands::create(&paths, &name, from_snapshot.as_deref(), from_branch.as_deref()),
+        } => commands::create(
+            &paths,
+            &name,
+            from_snapshot.as_deref(),
+            from_branch.as_deref(),
+        ),
         Command::Ls => commands::ls(&paths),
         Command::Url {
             name,
@@ -272,7 +282,10 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Logs { follow, .. } => commands::logs(&paths, follow),
         Command::Link { name } => commands::link(name),
-        Command::Upgrade => bail!("Upgrade is managed by replacing the pogdb binary (current bundled PGlite: {})", pogdb_bundle::pglite_version()),
+        Command::Upgrade => bail!(
+            "Upgrade is managed by replacing the pogdb binary (current bundled PGlite: {})",
+            pogdb_bundle::pglite_version()
+        ),
     }
 }
 
@@ -500,11 +513,7 @@ fn ui(
             .map(|ws| format!("/#/overview?workspace={ws}"))
             .unwrap_or_default();
         let url = format!("http://{display_host}:{}{suffix}", local_addr.port());
-        println!(
-            "{}  {}",
-            bold("pogdb studio"),
-            accent(&url),
-        );
+        println!("{}  {}", bold("pogdb studio"), accent(&url),);
         println!();
         println!("{}", dim("Ctrl+C to stop."));
         if !no_open {
@@ -602,7 +611,9 @@ fn doctor(paths: &PogdbPaths, json: bool, extract: bool) -> Result<()> {
     println!(
         "{}  {}",
         bold(&format!("pogdb {}", env!("CARGO_PKG_VERSION"))),
-        dim(&format!("PGlite {pglite_version} · PostgreSQL {postgres_version}")),
+        dim(&format!(
+            "PGlite {pglite_version} · PostgreSQL {postgres_version}"
+        )),
     );
     println!();
     print_kv("home", &paths.root().display().to_string());
@@ -644,7 +655,11 @@ fn doctor(paths: &PogdbPaths, json: bool, extract: bool) -> Result<()> {
     print_kv(
         "runtime",
         &if artifacts_installed {
-            format!("{} {}", accent("installed"), dim(&bundle_dir.display().to_string()))
+            format!(
+                "{} {}",
+                accent("installed"),
+                dim(&bundle_dir.display().to_string())
+            )
         } else {
             format!(
                 "{} {}",
@@ -659,9 +674,19 @@ fn doctor(paths: &PogdbPaths, json: bool, extract: bool) -> Result<()> {
     );
     if let Some(report) = &extract_report {
         if report.extracted.is_empty() {
-            print_kv("extract", &dim(&format!("{} files already valid", report.skipped.len())));
+            print_kv(
+                "extract",
+                &dim(&format!("{} files already valid", report.skipped.len())),
+            );
         } else {
-            print_kv("extract", &format!("{} {}", report.extracted.join(", "), dim(&report.dir.display().to_string())));
+            print_kv(
+                "extract",
+                &format!(
+                    "{} {}",
+                    report.extracted.join(", "),
+                    dim(&report.dir.display().to_string())
+                ),
+            );
         }
     }
     if let Some(err) = &extract_error {
@@ -733,7 +758,9 @@ fn lan(paths: &PogdbPaths, command: LanCommand) -> Result<()> {
         print_kv("tls", if tls { "on" } else { "off" });
         print_kv(
             "postgres",
-            &accent(&format!("postgresql://postgres@{host}:{pg}/postgres?sslmode={sslmode}")),
+            &accent(&format!(
+                "postgresql://postgres@{host}:{pg}/postgres?sslmode={sslmode}"
+            )),
         );
         print_kv("studio", &format!("https://{host}:{ui}"));
         if let Some(pw) = status["password"].as_str() {
@@ -765,13 +792,20 @@ fn mount_extensions(vfs: &mut pogdb_vfs::MemVfs, dir: &std::path::Path) -> Resul
                 continue;
             }
             let path = entry.path()?.to_string_lossy().replace('\\', "/");
-            if file.name == "postgis.tar.gz" && !matches!(path.as_str(),
-                "share/postgresql/extension/postgis.control" |
-                "share/postgresql/extension/postgis--3.6.2.sql" |
-                "lib/postgresql/postgis-3.so" | "share/proj/proj.db") {
+            if file.name == "postgis.tar.gz"
+                && !matches!(
+                    path.as_str(),
+                    "share/postgresql/extension/postgis.control"
+                        | "share/postgresql/extension/postgis--3.6.2.sql"
+                        | "lib/postgresql/postgis-3.so"
+                        | "share/proj/proj.db"
+                )
+            {
                 continue;
             }
-            if path.starts_with("include/"){continue}
+            if path.starts_with("include/") {
+                continue;
+            }
             anyhow::ensure!(
                 !path.contains("..")
                     && (path.starts_with("share/postgresql/extension/")
@@ -787,4 +821,3 @@ fn mount_extensions(vfs: &mut pogdb_vfs::MemVfs, dir: &std::path::Path) -> Resul
     }
     Ok(())
 }
-
