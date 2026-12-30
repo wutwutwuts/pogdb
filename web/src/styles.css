@@ -130,15 +130,6 @@
     color: var(--color-ink-3);
   }
 
-  .hairline {
-    border-color: var(--color-line);
-  }
-
-  .grid-rail {
-    background-image: linear-gradient(to right, var(--color-line) 1px, transparent 1px);
-    background-size: 32px 100%;
-  }
-
   .text-balance {
     text-wrap: balance;
   }
@@ -198,49 +189,6 @@
 .pogdb-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
   background: var(--color-accent-soft);
   color: var(--color-ink);
-}
-
-/* Motion: micro only, and only when the user allows it */
-@keyframes pogdb-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes pogdb-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes pogdb-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
-.animate-in {
-  animation: pogdb-in 240ms var(--ease-out-soft) both;
-}
-
-.animate-fade {
-  animation: pogdb-fade 180ms var(--ease-out-soft) both;
-}
-
-.animate-pulse-dot {
-  animation: pogdb-pulse 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -293,9 +293,9 @@ mod tests {
             "current_catalog", app.current_database(), my_current_database(), ชื่อcurrent_catalog
             /* current_catalog /* current_database() */ */ -- current_database()
             FROM app.pg_database"#;
-        assert!(logical_sql(sql, "hrcore", "postgres", None).is_none());
+        assert!(logical_sql(sql, "helpdesk", "postgres", None).is_none());
         let sql = "WITH pg_database AS (SELECT 1 AS x) SELECT * FROM pg_database";
-        assert!(logical_sql(sql, "hrcore", "postgres", None).is_none());
+        assert!(logical_sql(sql, "helpdesk", "postgres", None).is_none());
     }
 
     #[test]
@@ -310,9 +310,9 @@ mod tests {
     #[test]
     fn identity_rewrite_preserves_quoted_tokens() {
         let sql = r#"SELECT 'current_user', "session_user", $$USER$$, x.user /* CURRENT_ROLE */"#;
-        assert!(logical_sql(sql, "hrcore", "hr", None).is_none());
+        assert!(logical_sql(sql, "helpdesk", "dev", None).is_none());
         let sql = "SELECT session_user";
-        let changed = logical_sql(sql, "hrcore", "o'brien", None).unwrap();
+        let changed = logical_sql(sql, "helpdesk", "o'brien", None).unwrap();
         assert!(changed.contains("E'o''brien'"));
     }
 
@@ -321,7 +321,7 @@ mod tests {
         let mut request = encode_simple_query("select current_catalog");
         request.extend_from_slice(b"P\0\0\0\x10bad");
         assert_eq!(
-            rewrite(request.clone(), "hrcore", "postgres", None),
+            rewrite(request.clone(), "helpdesk", "postgres", None),
             request
         );
     }

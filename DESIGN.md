@@ -613,7 +613,6 @@ pogdb/
 ├── crates/
 │   ├── pogdb-cli/                 # clap entrypoint, subcommands, output (table/json), auto-spawn daemon
 │   ├── pogdb-core/                # config, paths (POGDB_HOME), registry, naming/slug, errors, project file (.pogdb.toml)
-│   ├── pogdb-daemon/              # daemon main, control RPC (JSON-lines over unix sock/named pipe), state, lifecycle
 │   ├── pogdb-proxy/               # wire gateway: handshake synth, auth (SCRAM), TLS, framing, name virtualization,
 │   │                              #   Session Scheduler, virtual DB interception, cancel, error synthesis
 │   ├── pogdb-runtime/             # Wasmtime host: module cache, instance pool, PGlite ABI bridge, epoch interrupt

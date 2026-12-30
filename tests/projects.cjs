@@ -47,11 +47,11 @@ async function main() {
         await sleep(100)
       }
       assert.equal((await api('health')).pid,server.pid)
-      if (!restart) for(const name of ['hrcore','inventory']) cli('create',name)
-      const [a,b,c] = await Promise.all([connect('hrcore','hr'),connect('inventory'),connect('hrcore')])
-      for (const [client,user] of [[a,'hr'],[c,'postgres'],[a,'hr']]) {
+      if (!restart) for(const name of ['helpdesk','inventory']) cli('create',name)
+      const [a,b,c] = await Promise.all([connect('helpdesk','dev'),connect('inventory'),connect('helpdesk')])
+      for (const [client,user] of [[a,'dev'],[c,'postgres'],[a,'dev']]) {
         const sql='SELECT current_database(), current_user, session_user, current_role, user'
-        const expected={current_database:'hrcore',current_user:user,session_user:user,current_role:user,user}
+        const expected={current_database:'helpdesk',current_user:user,session_user:user,current_role:user,user}
         assert.deepEqual((await client.query(sql)).rows,[expected])
         const query={name:'identity',text:sql+' WHERE $1::text = current_user::text',values:[user]}
         assert.deepEqual((await client.query(query)).rows,[expected])
@@ -67,9 +67,9 @@ async function main() {
         const sql = 'SELECT d.datname FROM pg_catalog.pg_database AS d WHERE d.datname = current_database()'
         assert.deepEqual((await client.query(sql)).rows,[{datname:expected}])
       }
-      await Promise.all([checkName(a,'hrcore'),checkName(b,'inventory'),checkName(c,'hrcore')])
+      await Promise.all([checkName(a,'helpdesk'),checkName(b,'inventory'),checkName(c,'helpdesk')])
       assert.deepEqual((await a.query('SELECT datname FROM pg_database ORDER BY datname')).rows.map(r=>r.datname),
-        ['default','hrcore','inventory'])
+        ['default','helpdesk','inventory'])
       console.log('PASS logical workspace names and catalog, restart='+restart)
       assert.equal(new Set(clients.map(c=>c.processID)).size,3)
       await assert.rejects(connect('missing'),{code:'3D000'})
@@ -78,10 +78,10 @@ async function main() {
         await b.query('create table probe(i int); insert into probe values (22)')
         await api('manage',{action:'open',name:'inventory'})
         assert.deepEqual((await api('query',{sql:'select current_catalog'})).rows,[['inventory']])
-        assert.match(cli('sql','hrcore','select current_database()'),/hrcore/)
-        assert.equal((await a.query('select current_database() as db')).rows[0].db,'hrcore')
+        assert.match(cli('sql','helpdesk','select current_database()'),/helpdesk/)
+        assert.equal((await a.query('select current_database() as db')).rows[0].db,'helpdesk')
         assert.deepEqual((await api('query',{sql:'select i from probe'})).rows,[['22']])
-        await assert.rejects(api('manage',{action:'remove',name:'hrcore'}),/Disconnect/)
+        await assert.rejects(api('manage',{action:'remove',name:'helpdesk'}),/Disconnect/)
         await a.query('commit')
         await assert.rejects(a.query('CREATE DATABASE inventory'), {code:'42P04'})
         await a.query('CREATE DATABASE prisma_shadow_demo')
@@ -91,9 +91,9 @@ async function main() {
         await shadow.end()
         await a.query('DROP DATABASE prisma_shadow_demo')
         await assert.rejects(connect('prisma_shadow_demo'),{code:'3D000'})
-        cli('branch','hrcore','feature')
-        const branch = await connect('hrcore~feature')
-        await checkName(branch,'hrcore')
+        cli('branch','helpdesk','feature')
+        const branch = await connect('helpdesk~feature')
+        await checkName(branch,'helpdesk')
         await branch.query('UPDATE probe SET i = 44')
         assert.deepEqual((await branch.query('SELECT * FROM probe')).rows,[{i:44}])
         await branch.end()
@@ -101,8 +101,8 @@ async function main() {
         await checkName(original,'default')
         assert.equal((await original.query("SELECT to_regclass('public.probe') AS t")).rows[0].t,null)
         await original.end()
-        assert.match(cli('sql','hrcore','select i from probe'),/11/)
-        assert.deepEqual((await api('activity')).clients.map(c=>c.database).sort(),['hrcore','hrcore','inventory'])
+        assert.match(cli('sql','helpdesk','select i from probe'),/11/)
+        assert.deepEqual((await api('activity')).clients.map(c=>c.database).sort(),['helpdesk','helpdesk','inventory'])
         console.log('PASS independent writes, Studio selection, removal guard, CLI routing')
         await a.query('CREATE EXTENSION postgis')
         await a.query('ALTER TABLE probe ADD COLUMN pt geometry(Point,4326)')

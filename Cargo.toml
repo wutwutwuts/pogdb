@@ -4,7 +4,6 @@ members = [
     "crates/pogdb-bundle",
     "crates/pogdb-cli",
     "crates/pogdb-core",
-    "crates/pogdb-daemon",
     "crates/pogdb-lan",
     "crates/pogdb-proxy",
     "crates/pogdb-runtime",
@@ -18,9 +17,7 @@ version = "0.1.0-beta.1"
 edition = "2024"
 rust-version = "1.85"
 
-# Dependencies are declared here once and opted into per crate. Crates that are
-# still documentation-only stubs intentionally have no dependencies yet; each
-# milestone adds what it needs (wasmtime, axum, tokio, ... see DESIGN.md §13).
+# Dependencies are declared here once and opted into per crate.
 [workspace.dependencies]
 anyhow = "1"
 axum = "0.8"

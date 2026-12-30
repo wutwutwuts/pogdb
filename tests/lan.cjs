@@ -103,13 +103,13 @@ async function main() {
     const stale=new Client({host:ip,port:pg,user:'postgres',database:'postgres',password,ssl:{ca:next.certificate,rejectUnauthorized:true},connectionTimeoutMillis:4000})
     await assert.rejects(stale.connect(),{code:'28P01'})
     await action('off')
-    await action('on',{ip,tls:false,user:'hr'})
+    await action('on',{ip,tls:false,user:'dev'})
     const web=await action('credentials')
-    const hr=new Client({host:ip,port:pg,user:'hr',database:'postgres',password:web.password,ssl:false})
-    await hr.connect()
+    const dev=new Client({host:ip,port:pg,user:'dev',database:'postgres',password:web.password,ssl:false})
+    await dev.connect()
     const identity='select current_database(),current_user,session_user'
-    assert.deepEqual((await hr.query(identity)).rows,[{current_database:'default',current_user:'hr',session_user:'hr'}])
-    await hr.end()
+    assert.deepEqual((await dev.query(identity)).rows,[{current_database:'default',current_user:'dev',session_user:'dev'}])
+    await dev.end()
     assert.equal(web.tls,false)
     assert.ok(web.certificate && web.fingerprint)
     const redirect=await fetch('http://'+ip+':'+ui+'/?view=sql',{redirect:'manual'})
@@ -123,7 +123,7 @@ async function main() {
     assert.equal(namedStatus,401)
     const studio=(path,body,auth=true)=>new Promise((resolve,reject)=>{
       const req=https.request({hostname:ip,port:ui,path,ca:web.certificate,agent:false,
-        auth:auth?'hr:'+web.password:undefined,method:body?'POST':'GET',
+        auth:auth?'dev:'+web.password:undefined,method:body?'POST':'GET',
         headers:{'content-type':'application/json','x-pogdb-local':'1'}},res=>{
         let text=''
         res.on('data',chunk=>text+=chunk)
@@ -134,7 +134,7 @@ async function main() {
     })
     assert.equal((await studio('/',null,false)).status,401)
     assert.equal((await studio('/')).status,200)
-    assert.deepEqual(JSON.parse((await studio('/api/query',{sql:identity})).text).rows,[['default','hr','hr']])
+    assert.deepEqual(JSON.parse((await studio('/api/query',{sql:identity})).text).rows,[['default','dev','dev']])
     const status=JSON.parse((await studio('/api/manage',{action:'status'})).text)
     assert.deepEqual(status.workspaces,['default'])
     assert.deepEqual(JSON.parse((await studio('/api/query',{sql:'select 42'})).text).rows,[['42']])

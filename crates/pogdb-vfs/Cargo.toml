@@ -12,3 +12,7 @@ serde_json.workspace = true
 getrandom = "0.3"
 zstd.workspace = true
 fs2 = "0.4"
+
+[dev-dependencies]
+pogdb-bundle.workspace = true
+pogdb-core.workspace = true

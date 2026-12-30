@@ -73,21 +73,21 @@ pogdb doctor [--json] [--extract]
 Start PogDB once and create each persistent workspace once. In another terminal run
 
 ```powershell
-pogdb create hrcore
+pogdb create helpdesk
 pogdb create inventory
-pogdb url hrcore
+pogdb url helpdesk
 pogdb url inventory
 ```
 
-Connect local apps simultaneously to `postgresql://postgres@127.0.0.1:6767/hrcore?sslmode=disable`
+Connect local apps simultaneously to `postgresql://postgres@127.0.0.1:6767/helpdesk?sslmode=disable`
 and `postgresql://postgres@127.0.0.1:6767/inventory?sslmode=disable`.
 Each workspace has its own data, extensions, writer and transaction queue. A branch
-uses `/hrcore~feature`. Both `/postgres` and `/default` address the default workspace.
+uses `/helpdesk~feature`. Both `/postgres` and `/default` address the default workspace.
 Unknown local databases return SQLSTATE `3D000`.
 
 Direct SQL queries through the gateway report the workspace name in
 `current_database()` and `current_catalog`. Both `/postgres` and `/default` return
-`default`. A connection to `/hrcore~feature` returns `hrcore`. Temporary Prisma
+`default`. A connection to `/helpdesk~feature` returns `helpdesk`. Temporary Prisma
 shadow databases use their own names.
 
 Direct queries also report the connection identity for `current_user`,

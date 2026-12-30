@@ -42,7 +42,7 @@ cargo --version
 cargo fmt --version
 cargo clippy --version
 # ทดสอบ link จริง 1 ครั้ง:
-cargo new C:\Users\ttt12\AppData\Local\Temp\hello-pogdb; cd C:\Users\ttt12\AppData\Local\Temp\hello-pogdb; cargo run
+cargo new $env:TEMP\hello-pogdb; cd $env:TEMP\hello-pogdb; cargo run
 ```
 
 > หมายเหตุ: ถ้าไม่ติดตั้ง Build Tools จะเจอ error `linker 'link.exe' not found` ตอน build — เป็นปัญหาที่พบบ่อยที่สุดบน Windows

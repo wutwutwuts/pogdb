@@ -847,13 +847,13 @@ mod tests {
     }
 
     #[test]
-    fn loads_real_pglite_data_if_present() {
-        let path = Path::new("C:\\Users\\ttt12\\.pogdb\\bin\\pglite-0.5.17\\pglite.data");
-        if !path.exists() {
-            return;
-        }
+    fn loads_bundled_pglite_data() {
+        let root = std::env::temp_dir().join(format!("pogdb-vfs-data-{}", std::process::id()));
+        let paths = pogdb_core::PogdbPaths::with_root(&root);
+        let dir = pogdb_bundle::ensure_installed(&paths).unwrap().dir;
         let mut vfs = MemVfs::new();
-        let count = vfs.load_pglite_data_file(path).unwrap();
+        let count = vfs.load_pglite_data_file(&dir.join("pglite.data")).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(count, 699);
         assert!(vfs.read_file("/pglite/bin/postgres").is_some());
         assert!(vfs.read_file("/home/postgres/.pgpass").is_some());

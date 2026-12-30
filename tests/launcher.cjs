@@ -52,7 +52,7 @@ async function main() {
       assert.equal(initial.workspace,'default')
       assert.equal(initial.saved.user,null)
       if (!restart) {
-        execFileSync(exe,['create','hrcore'],{env})
+        execFileSync(exe,['create','helpdesk'],{env})
         await api('lan',{action:'rename',name:'menu-'+process.pid})
       }
       send('1')
@@ -62,20 +62,20 @@ async function main() {
       send('2')
       if (!restart) {
         await waitFor('Private IPv4 address')
-        send('1\nhr\ny\n'+secret+'\ny\ny')
+        send('1\ndev\ny\n'+secret+'\ny\ny')
       } else {
         await waitFor('Share with these settings')
         assert.equal((await api('lan')).enabled,false)
         send('')
       }
-      await waitFor('Sharing hrcore / main as hr')
+      await waitFor('Sharing helpdesk / main as dev')
       const state=await api('lan')
       assert.ok(state.enabled && state.tls && state.saved.remember)
       assert.equal(state.ip,initial.addresses[0])
-      assert.equal(state.workspace,'hrcore')
+      assert.equal(state.workspace,'helpdesk')
       assert.equal(state.password,null)
       assert.ok((await api('lan',{action:'credentials'})).password===secret)
-      assert.ok(!fs.readFileSync(path.join(home,'workspaces','hrcore','lan.json'),'utf8').includes(secret))
+      assert.ok(!fs.readFileSync(path.join(home,'workspaces','helpdesk','lan.json'),'utf8').includes(secret))
       send('s')
       await waitFor('Local only.')
       assert.equal((await api('lan')).enabled,false)
