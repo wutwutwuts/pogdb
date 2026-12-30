@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Radio, RefreshCcw, WifiOff } from 'lucide-react';
 import { Badge, Button, CopyButton, Panel, PageHeader } from '../components/ui';
 
 type Status = {
+  workspace: string; revision: number;
+  saved?: {ip:string|null; user:string|null; tls:boolean|null; remember:boolean};
   host: string; default: string; enabled: boolean; addresses: string[]; ip: string | null;
   tls: boolean | null; default_tls: boolean; user: string;
   pg: number; ui: number; certificate: string | null; fingerprint: string | null; password: string | null; error: string;
@@ -12,12 +14,12 @@ type Peer = {host: string; ip: string; port: number; studio?: number};
 function Value({label, text}: {label:string; text:string}) {
   return <div className="flex items-center gap-3 border-b border-line py-3 last:border-0">
     <div className="min-w-0 flex-1"><div className="mb-1 text-xs text-ink-3">{label}</div>
-      <code className="break-all text-sm text-ink">{text}</code></div>
+      {text.startsWith('https://')?<a className="break-all text-sm underline" href={text} target="_blank" rel="noopener noreferrer">{text}</a>:<code className="break-all text-sm text-ink">{text}</code>}</div>
     <CopyButton text={text} />
   </div>;
 }
 
-async function request(url:string, body?:object) {
+export async function request(url:string, body?:object) {
   const response = await fetch(url, body ? {
     method: 'POST', headers: {'Content-Type':'application/json','X-Pogdb-Local':'1'}, body:JSON.stringify(body),
   } : {cache:'no-store'});
@@ -25,14 +27,17 @@ async function request(url:string, body?:object) {
   return response.json();
 }
 
-export function LanScreen() {
+export function LanScreen({database="postgres"}:{database?:string}) {
   const [status,setStatus] = useState<Status>();
   const [draft,setDraft] = useState<string>();
   const [ip,setIp] = useState('');
   const [customUser,setCustomUser] = useState('');
   const [customPass,setCustomPass] = useState('');
   const [showCustomPass,setShowCustomPass] = useState(false);
-  const [useTls,setUseTls] = useState(false);
+  const [useTls,setUseTls] = useState(true);
+  const [remember,setRemember] = useState(false);
+  const [reuse,setReuse] = useState(false);
+  const loaded = useRef<string>('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [peers,setPeers] = useState<Peer[]>();
@@ -42,6 +47,17 @@ export function LanScreen() {
     async function refresh(){
       try {
         const next:Status=await request('/api/lan');
+        const key = next.revision+'-'+next.enabled+'-'+JSON.stringify(next.saved);
+        if(live && loaded.current !== key){
+          loaded.current=key;
+          setIp(next.saved?.ip ?? '');
+          setCustomUser(next.saved?.user ?? '');
+          setUseTls(next.saved?.tls ?? next.default_tls);
+          setRemember(!!next.saved?.remember);
+          setReuse(!!next.saved?.remember);
+          setCustomPass('');
+          setShowCustomPass(false);
+        }
         if(live) setStatus(old=>({...next,password:next.enabled && old?.fingerprint===next.fingerprint ? old.password : null}));
       } catch(e){if(live){setStatus(undefined); setError(String(e))}}
     }
@@ -54,6 +70,8 @@ export function LanScreen() {
     setBusy(true);setError('');
     try {
       setStatus(await request('/api/lan',{action,...fields}));
+      loaded.current='';
+      setCustomPass('');
       setDraft(undefined);
       window.dispatchEvent(new Event('lanchange'));
     }catch(e){setError(String(e))}
@@ -82,14 +100,14 @@ export function LanScreen() {
           <Button type="submit" disabled={busy}>Save</Button>
           <Button disabled={busy} onClick={()=>void change('rename',{name:''})}>Reset</Button>
         </form>}
-        <Value label="Local database" text={'postgresql://postgres@127.0.0.1:'+s.pg+'/postgres?sslmode=disable'}/>
+        <Value label="Local database" text={'postgresql://postgres@127.0.0.1:'+s.pg+'/'+encodeURIComponent(database)+'?sslmode=disable'}/>
         {s.enabled && <>
           <Value
             label={s.tls ? 'PostgreSQL · verify with the downloaded certificate' : 'PostgreSQL · local dev (no TLS)'}
-            text={'postgresql://'+encodeURIComponent(s.user)+'@'+s.host+':'+s.pg+'/postgres?sslmode='+(s.tls?'verify-full':'disable')}
+            text={'postgresql://'+encodeURIComponent(s.user)+'@'+s.host+':'+s.pg+'/'+encodeURIComponent(database)+'?sslmode='+(s.tls?'verify-full':'disable')}
           />
-          <Value label={s.tls ? 'Studio · HTTPS' : 'Studio · HTTP'} text={(s.tls?'https://':'http://')+s.host+':'+s.ui}/>
-          <Value label="IPv4 fallback" text={s.ip!}/>
+          <Value label="Studio · HTTPS" text={'https://'+s.host+':'+s.ui}/>
+          <Value label="Studio · IPv4 fallback" text={'https://'+s.ip+':'+s.ui}/>
         </>}
       </Panel>
       <Panel title={s.enabled?'Access details':'Network access'} description="Anyone with the password has full database access and uses the same transaction queue.">
@@ -109,7 +127,7 @@ export function LanScreen() {
             </select>
           </label>
           <label className="mt-3 flex flex-col gap-2 text-sm text-ink-2">Username (optional)
-            <input type="text" className={field} maxLength={63} value={customUser} onChange={e=>setCustomUser(e.target.value)} placeholder="postgres"/>
+            <input type="text" className={field} maxLength={63} value={customUser} onChange={e=>{setCustomUser(e.target.value);setReuse(false)}} placeholder="postgres"/>
           </label>
           <label className="mt-3 flex flex-col gap-2 text-sm text-ink-2">Password (optional)
             <div className="flex items-center gap-2">
@@ -118,8 +136,8 @@ export function LanScreen() {
                 className={field + ' min-w-0 flex-1'}
                 maxLength={256}
                 value={customPass}
-                onChange={e=>setCustomPass(e.target.value)}
-                placeholder="Leave blank to generate a random password"
+                onChange={e=>{setCustomPass(e.target.value);setReuse(false)}}
+                placeholder={reuse?"Using saved password":"Leave blank to generate a random password"}
               />
               <Button
                 type="button"
@@ -134,10 +152,14 @@ export function LanScreen() {
           </label>
           <label className="mt-3 flex items-center gap-2 text-sm text-ink-2">
             <input type="checkbox" checked={useTls} onChange={e=>setUseTls(e.target.checked)}/>
-            Enable TLS / SSL (optional — adds certificate check for untrusted Wi-Fi)
+            Require TLS for PostgreSQL
           </label>
+          {s.saved && <label className="mt-3 flex items-center gap-2 text-sm text-ink-2">
+            <input type="checkbox" checked={remember} onChange={e=>{setRemember(e.target.checked);if(!e.target.checked)setReuse(false)}}/>
+            Remember password for {s.workspace} on this Windows account
+          </label>}
           <p className="my-4 text-sm text-ink-2">{selected?(useTls?'PostgreSQL and Studio will require TLS and your password.':'Studio uses HTTPS. PostgreSQL traffic and passwords are unencrypted.'):'Connect to a private IPv4 network to share.'}</p>
-          <Button icon={<Radio/>} variant="primary" disabled={!selected||busy||draft!==undefined} onClick={()=>void change('on',{ip:selected,tls:useTls,user:customUser,password:customPass})}>Start sharing</Button>
+          <Button icon={<Radio/>} variant="primary" disabled={!selected||busy||draft!==undefined} onClick={()=>void change('on',{ip:selected,tls:useTls,user:customUser,password:customPass,remember,reuse,revision:s.revision})}>Start sharing</Button>
           {draft!==undefined && <p className="mt-2 text-xs text-ink-3">Save or reset the hostname first.</p>}
         </>}
       </Panel>

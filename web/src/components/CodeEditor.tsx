@@ -1,4 +1,6 @@
-import CodeMirror from '@uiw/react-codemirror';
+import { useRef } from 'react';
+import { closeCompletion } from '@codemirror/autocomplete';
+import CodeMirror, { EditorView } from '@uiw/react-codemirror';
 import { PostgreSQL, sql } from '@codemirror/lang-sql';
 import { cx } from '../lib/format';
 
@@ -13,6 +15,8 @@ export interface CodeEditorProps {
   ariaLabel?: string;
   /** Called on Mod-Enter (Cmd+Enter on macOS, Ctrl+Enter elsewhere). */
   onRun?: () => void;
+  wrap?: boolean;
+  onSelection?: (text: string) => void;
   className?: string;
   autoFocus?: boolean;
 }
@@ -30,21 +34,35 @@ export function CodeEditor({
   placeholder,
   ariaLabel = 'SQL editor',
   onRun,
+  wrap,
+  onSelection,
   className,
   autoFocus = false,
 }: CodeEditorProps) {
+  const view = useRef<EditorView | null>(null);
   return (
     <div
-      className={cx('pogdb-editor overflow-hidden rounded-panel border border-line bg-surface', className)}
+      className={cx(
+        'pogdb-editor overflow-hidden rounded-panel border border-line bg-surface',
+        className,
+      )}
       onKeyDownCapture={(event) => {
         if (onRun && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
           event.preventDefault();
           event.stopPropagation();
+          if (view.current) closeCompletion(view.current);
           onRun();
         }
       }}
     >
       <CodeMirror
+        onCreateEditor={(editor) => { view.current = editor; }}
+        onUpdate={(update) => {
+          if (onSelection && (update.selectionSet || update.docChanged)) {
+            const { from, to } = update.state.selection.main;
+            onSelection(update.state.doc.sliceString(from, to));
+          }
+        }}
         value={value}
         height={height}
         theme="light"
@@ -64,7 +82,10 @@ export function CodeEditor({
           indentOnInput: true,
           tabSize: 2,
         }}
-        extensions={[sql({ dialect: PostgreSQL, schema: schema ?? {}, upperCaseKeywords: false })]}
+        extensions={[
+          ...(wrap ? [EditorView.lineWrapping] : []),
+          sql({ dialect: PostgreSQL, schema: schema ?? {}, upperCaseKeywords: false }),
+        ]}
         onChange={(next) => onChange?.(next)}
       />
     </div>

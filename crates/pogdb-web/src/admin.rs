@@ -7,9 +7,9 @@ use std::{fs, path::Path};
 pub struct Admin {
     pub(super) gateway: Arc<pogdb_proxy::Gateway>,
     boot: Boot,
-    workspace: String,
-    branch: String,
-    ephemeral: bool,
+    pub(super) workspace: String,
+    pub(super) branch: String,
+    pub(super) ephemeral: bool,
     pub revision: u64,
 }
 impl std::fmt::Debug for Admin {
@@ -101,7 +101,15 @@ impl Admin {
             "branch" => {
                 let n = name()?;
                 ensure!(n != "main", "Reserved branch name");
-                copy(&active, &branches.join(n))?;
+                let snapshot = body.get("snapshot").map(label).transpose()?;
+                let source = snapshot.as_ref().map(|s| snaps.join(s)).unwrap_or(active);
+                let target = branches.join(n);
+                copy(&source, &target)?;
+                // The copy is usable even if the optional provenance cannot be recorded.
+                let origin = json!({"branch": self.branch, "snapshot": snapshot});
+                if fs::write(target.join("origin.json"), origin.to_string()).is_err() {
+                    self.gateway.log("Could not record branch origin", 0);
+                }
             }
             "open" | "checkout" | "restore" => {
                 ensure!(!sharing, "Stop LAN sharing before changing databases");
@@ -159,8 +167,17 @@ impl Admin {
                         &snaps.join(pogdb_workspace::timestamp_label("before-reset")),
                     )?;
                 }
-                let fresh = (self.boot)(&active, false)?;
-                self.gateway.active().switch(fresh, true)?;
+                // The running engine holds the lock on `active`, so build the empty
+                // database next to it.
+                let temp = active.join("reset.tmp");
+                if temp.try_exists()? {
+                    fs::remove_dir_all(&temp)?;
+                }
+                fs::create_dir(&temp)?;
+                let fresh = (self.boot)(&temp, false).map(drop);
+                let fresh = fresh.and_then(|()| (self.boot)(&temp, true));
+                let _ = fs::remove_dir_all(&temp);
+                self.gateway.active().switch(fresh?, true)?;
                 self.revision += 1;
             }
             _ => bail!("Unknown action"),
@@ -178,10 +195,34 @@ impl Admin {
             current.join("branches").join(&self.branch)
         };
         let settings = Config::load(&paths.config_file())?.server;
+        let names = list(&current.join("branches"))?;
+        let mut history = serde_json::Map::new();
+        for name in std::iter::once("main").chain(names.iter().map(String::as_str)) {
+            let path = if name == "main" {
+                current.clone()
+            } else {
+                current.join("branches").join(name)
+            };
+            let origin = fs::read(path.join("origin.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .filter(|v| {
+                    label(&v["branch"]).is_ok()
+                        && (v["snapshot"].is_null() || label(&v["snapshot"]).is_ok())
+                });
+            history.insert(
+                name.to_owned(),
+                json!({
+                    "origin":origin,
+                    "snapshots":list(&path.join("snapshots")).unwrap_or_default(),
+                    "bytes":pogdb_workspace::cluster_bytes(&path)
+                }),
+            );
+        }
         Ok(
             json!({"revision":self.revision,"workspace":self.workspace,"branch":self.branch,"ephemeral":self.ephemeral,
- "workspaces":list(&root)?,"branches":list(&current.join("branches"))?,"snapshots":list(&dir.join("snapshots"))?,
- "bytes":if self.ephemeral{0}else{fs::metadata(dir.join("cluster.zst"))?.len()},"pg":settings.pg_port,"ui":settings.ui_port}),
+ "workspaces":list(&root)?,"branches":names,"history":history,"snapshots":list(&dir.join("snapshots"))?,
+ "bytes":if self.ephemeral{0}else{pogdb_workspace::cluster_bytes(&dir)},"pg":settings.pg_port,"ui":settings.ui_port}),
         )
     }
 }
@@ -201,11 +242,16 @@ pub async fn manage(
         if body["action"] != "status" {
             return StatusCode::FORBIDDEN.into_response();
         }
+        // Expose only the public connection fields to authenticated Studio users.
+        let share = lan.lock().await.status(false);
         return axum::Json(json!({
+            "connection":{"host":share["host"],"ip":share["ip"],"user":share["user"],
+                "tls":share["tls"],"certificate":share["certificate"]},
             "revision":admin.revision, "workspace":admin.workspace, "branch":admin.branch,
             "ephemeral":admin.ephemeral, "workspaces":[admin.workspace], "branches":[admin.branch],
             "snapshots":[], "pg":state.config.server.pg_port, "ui":state.port
-        })).into_response();
+        }))
+        .into_response();
     }
     let lan = lan.clone().lock_owned().await;
     let paths = state.paths.clone();

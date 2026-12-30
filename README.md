@@ -17,7 +17,31 @@ DATABASE_URL=postgresql://postgres@127.0.0.1:6767/postgres?sslmode=disable
 - Postgres: `127.0.0.1:6767`
 - Studio: `http://127.0.0.1:58008`
 
-Press `Ctrl+C` (or close the window) to stop. Data is saved under `~/.pogdb/workspaces/default/cluster.zst` (or `POGDB_HOME` if set). If either port is already in use, `pogdb` exits with an error instead of picking another port.
+Double-clicking starts the database privately and shows a menu in the same
+window. Local connections work immediately, even before answering the prompt.
+Type a choice and press Enter.
+
+- **1** or **Enter** keeps the database local. **S** stops sharing.
+- **2** or **L** selects a workspace on its main branch and starts LAN setup.
+  Choose a private IPv4 address, username and PostgreSQL TLS mode. Leave
+  the password blank to generate one. **P** displays the active password.
+- The next time you select that workspace, press Enter to confirm the saved
+  settings, **E** to edit or **C** to cancel. Sharing never starts automatically.
+
+The menu and Studio share per-workspace settings in `lan.json`. Remembering
+a password is optional and uses Windows DPAPI for the current Windows user.
+After moving the workspace to another account or machine, edit the settings
+and choose a new password. Starting a new share without remembering its
+password clears the saved password. Temporary databases do not save settings.
+Use `pogdb up` for a non-interactive launch.
+
+Press `Ctrl+C` to stop. If either port is already in use, `pogdb` exits with an error instead of picking another port.
+
+### Storage and upgrades
+
+The default workspace lives in `~/.pogdb/workspaces/default/`. Set `POGDB_HOME` to change the root. PogDB loads the database into RAM, appends changes to `changes.log` and periodically merges them into `cluster.zst`. Copying just the image can lose recent commits. Use `pogdb snapshot default` while running, or stop PogDB and copy the whole workspace.
+
+**Before upgrading**, stop the old binary and back up the whole workspace. Opening a legacy workspace automatically upgrades its storage format. PogDB keeps the old image in `snapshots/before-upgrade/`. Older binaries cannot read the new format. To roll back, restore the backup into a separate directory and point the old binary there. The backup excludes writes made after the upgrade.
 
 ```powershell
 .\pogdb.exe up --portable    # keep everything in .pogdb next to the binary
@@ -85,7 +109,16 @@ connections on their original databases. LAN sharing exposes only the selected
 workspace. Stop sharing before changing that selection. Disconnect clients of
 the affected database before restore or reset.
 
-## PostGIS
+## Extensions
+
+Studio lists 25 installable extensions and the built-in PL/pgSQL language. Search by name or description and filter by installation status. Installations apply to the active database. Installing `earthdistance` from Studio also installs its `cube` dependency.
+
+- Indexing and storage inspection — `bloom`, `btree_gin`, `btree_gist`, `pg_freespacemap`, `pg_visibility`
+- Text search — `citext`, `dict_int`, `dict_xsyn`, `fuzzystrmatch`, `pg_trgm`, `unaccent`
+- Data types and functions — `hstore`, `intarray`, `isn`, `lo`, `ltree`, `pgcrypto`, `seg`, `tablefunc`, `uuid-ossp`
+- Spatial queries and sampling — `cube`, `earthdistance`, `postgis`, `tsm_system_rows`, `tsm_system_time`
+
+### PostGIS
 
 Install the core extension separately in each workspace through Studio's
 Extensions tab or run the following in the selected project's SQL editor.
@@ -103,6 +136,14 @@ and TIGER geocoder are excluded. See the [upstream license](third-party/pglite-p
 ## Studio & LAN sharing
 
 Open `http://127.0.0.1:58008` to see active connections, browse tables and schema, run SQL (`Ctrl+Enter`), manage snapshots/branches, and toggle LAN sharing. The frontend is built from `web/` and embedded into the binary.
+
+Select SQL and press Ctrl+Enter (Cmd+Enter on macOS) to run just the selection. With no selection the entire script runs in a new session. Include transaction boundaries in that run. Use Stop to request cancellation. History holds the last 20 distinct runs in memory while the editor stays mounted.
+
+Choose a statement in Results. Studio loads up to 10,000 rows per statement and displays 100 per page. The limit controls the displayed response, not the engine's work. Use SQL `LIMIT` for large tables. Filtering, text sorting, copying and CSV export apply across all loaded pages of the chosen result. Use SQL `ORDER BY` for database type and collation rules. Click a cell to inspect or copy its full value.
+
+Schema can create a table in `public` with an identity primary key or add a column to a selected table. Review the generated SQL before applying it. ER diagram shows foreign key pairs and primary keys from the first 500 catalog entries. Use Tables to inspect unrelated tables. Table data lets you insert rows with database defaults and edit a value or set it to SQL NULL.
+
+Migrations records scripts in `public.pogdb_migrations`. Leave transaction control to Studio. Try changes on a branch first. Snapshots belong to the active branch and restoring creates a safety snapshot.
 
 LAN sharing is off by default. Turn it on in Studio or via CLI:
 
@@ -127,6 +168,8 @@ pogdb lan off
 - Remote clients are blocked from `/api/lan` (`403 Forbidden`).
 
 ## ORM compatibility
+
+The isolated tests in `tests/orm.cjs` use a database named `default`. They cover Knex column discovery, Objection.js reads, MikroORM 6 schema updates, repeated Sequelize 6 foreign key sync, TypeORM synchronization, Kysely introspection, Drizzle transactions and postgres.js prepared queries. Optional Prisma 6 coverage uses the generated client for `tests/soak.prisma`. These are specific workflows, not certification of every driver or migration mode.
 
 Tested against `target/release/pogdb.exe`:
 
@@ -162,18 +205,33 @@ node tests/projects.cjs target/release/pogdb.exe
 node tests/compat.cjs target/release/pogdb.exe
 node tests/launch.cjs target/release/pogdb.exe
 node tests/lan.cjs target/release/pogdb.exe
+node tests/launcher.cjs target/release/pogdb.exe
+node tests/studio.cjs target/release/pogdb.exe
+$env:POGDB_SLOW = '1'  # include long queries and idle transactions
+node tests/reliability.cjs target/release/pogdb.exe
+python tests/shutdown.py target/release/pogdb.exe
+
+# ORM and headless Chrome tests (local Chrome required)
+npm install --prefix target/pro-tools --no-save pg@8 knex@3 objection@3 @mikro-orm/core@6 @mikro-orm/postgresql@6 sequelize@6 typeorm@0.3 kysely@0.28 drizzle-orm@0.45 postgres@3 playwright
+$env:NODE_PATH = (Resolve-Path target/pro-tools/node_modules).Path
+node tests/orm.cjs target/release/pogdb.exe
+node tests/editor.cjs target/release/pogdb.exe
+node tests/pages.cjs target/release/pogdb.exe
 ```
 
 ## Caveats
 
 - Intended for local dev, demos, and tests — not production.
-- PGlite runs a single backend per workspace, so concurrent clients are serialized at transaction boundaries (idle-in-transaction timeout: 30s).
+- Each workspace has one writer. An idle transaction can be disconnected after 30 seconds of inactivity when another client needs the backend. Use `SET statement_timeout = '5s'` or your driver's cancel action to interrupt a running query.
+- Each engine uses 16 MB of shared buffers. Active workspaces also hold their data in RAM. Large databases can still consume substantial memory.
+- Parallel workers and logical replication are unavailable. `CREATE SUBSCRIPTION` returns an SQL error. Session-level advisory locks and temporary tables across client switches have limited support.
 - Built and tested on Windows x64; macOS and Linux release builds aren't set up yet.
 
 ## Docs
 
 - [DESIGN.md](DESIGN.md)
 - [PLAN.md](PLAN.md)
+- [Development roadmap](docs/ROADMAP.md)
 
 ## License
 

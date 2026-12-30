@@ -1,7 +1,10 @@
 //! Host state and linear-memory helpers for Emscripten/PGlite WASM instances.
 
 use std::collections::HashMap;
+use std::sync::{Arc, atomic::AtomicBool};
+use std::time::Instant;
 
+use crate::interrupts::Interrupts;
 use pogdb_vfs::{MemVfs, Node};
 use wasmtime::{Instance, Memory, Table, TypedFunc};
 
@@ -30,6 +33,11 @@ pub struct HostState {
     pub write_buf: Vec<u8>,
     pub exit_code: Option<i32>,
     pub trace_syscalls: bool,
+    /// Set by the gateway to cancel the statement currently running for a client.
+    pub cancel: Option<Arc<AtomicBool>>,
+    /// Pending guest `setitimer` alarms, indexed by timer kind.
+    pub timers: [Option<Instant>; 3],
+    pub interrupts: Option<Interrupts>,
 }
 
 impl HostState {
@@ -64,6 +72,9 @@ impl HostState {
             write_buf: Vec::new(),
             exit_code: None,
             trace_syscalls: false,
+            cancel: None,
+            timers: [None; 3],
+            interrupts: None,
         }
     }
 

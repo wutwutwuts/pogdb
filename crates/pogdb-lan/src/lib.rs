@@ -1,4 +1,5 @@
 //! Explicit, session-scoped sharing on one private IPv4 interface.
+pub mod profile;
 use anyhow::{Context, Result, ensure};
 use axum::{
     Router,
@@ -459,6 +460,12 @@ impl Manager {
                             let mut hello=[0;8];
                             if let Some(tls)=tls{
                                 tokio::time::timeout(Duration::from_secs(10),stream.read_exact(&mut hello)).await??;
+                                if hello==[0,0,0,16,4,210,22,46]{
+                                    // Drivers send a CancelRequest without TLS. Its key is the secret.
+                                    let (pid,key)=(stream.read_u32().await?,stream.read_u32().await?);
+                                    pogdb_proxy::cancel(pid,key);
+                                    return Ok(());
+                                }
                                 ensure!(hello==[0,0,0,8,4,210,22,47],"TLS required");
                                 stream.write_all(b"S").await?;
                                 let stream=tokio::time::timeout(Duration::from_secs(10),tls.accept(stream)).await??;

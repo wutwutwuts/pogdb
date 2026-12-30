@@ -8,8 +8,13 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
+mod file;
+mod journal;
 mod storage;
 pub use storage::Storage;
+pub use file::FileData;
+use journal::Change;
+pub use journal::Journal;
 
 /// Embedded file-table manifest matching `pglite.data` for PGlite 0.5.17.
 const PGLITE_DATA_MANIFEST: &str = include_str!("../pglite-data-manifest.json");
@@ -62,7 +67,7 @@ pub const S_IFLNK: u32 = 0o120000;
 
 #[derive(Debug, Clone)]
 pub enum NodeKind {
-    File(std::sync::Arc<Vec<u8>>),
+    File(std::sync::Arc<FileData>),
     Dir,
     Symlink(String),
 }
@@ -113,7 +118,8 @@ pub struct MemVfs {
     pub stderr: Vec<u8>,
     pub stdin: Vec<u8>,
     pub stdin_pos: usize,
-    pub pgdata_written: bool,
+    /// Records changes under PGDATA for a saved workspace.
+    pub journal: Option<Journal>,
 }
 
 impl Default for MemVfs {
@@ -135,7 +141,7 @@ impl MemVfs {
             stderr: Vec::new(),
             stdin: Vec::new(),
             stdin_pos: 0,
-            pgdata_written: false,
+            journal: None,
         };
         vfs.insert_dir("/");
         vfs.mkdir_all("/tmp");
@@ -289,17 +295,26 @@ impl MemVfs {
         ino
     }
 
+    /// Add a node without recording it.
+    fn insert(&mut self, path: &str, mode: u32, kind: NodeKind) {
+        let ino = self.alloc_ino();
+        self.nodes.insert(path.to_owned(), Node { ino, mode, kind });
+    }
+
+    /// Note a change that must survive a restart.
+    fn record(&mut self, path: &str, change: Change<'_>) {
+        if let Some(journal) = &mut self.journal
+            && journal::is_persistent(path)
+        {
+            journal.record(path, change);
+        }
+    }
+
     fn insert_dir(&mut self, path: &str) {
         if !self.nodes.contains_key(path) {
-            let ino = self.alloc_ino();
-            self.nodes.insert(
-                path.to_owned(),
-                Node {
-                    ino,
-                    mode: S_IFDIR | 0o755,
-                    kind: NodeKind::Dir,
-                },
-            );
+            let mode = S_IFDIR | 0o755;
+            self.insert(path, mode, NodeKind::Dir);
+            self.record(path, Change::Mkdir(mode));
         }
     }
 
@@ -326,15 +341,9 @@ impl MemVfs {
         if !matches!(self.nodes.get(parent), Some(n) if n.is_dir()) {
             return Err(errno::ENOENT);
         }
-        let ino = self.alloc_ino();
-        self.nodes.insert(
-            norm,
-            Node {
-                ino,
-                mode: S_IFDIR | (mode & 0o777 & !self.umask),
-                kind: NodeKind::Dir,
-            },
-        );
+        let mode = S_IFDIR | (mode & 0o777 & !self.umask);
+        self.insert(&norm, mode, NodeKind::Dir);
+        self.record(&norm, Change::Mkdir(mode));
         Ok(())
     }
 
@@ -342,25 +351,22 @@ impl MemVfs {
         let norm = self.resolve(raw);
         let parent = parent_path(&norm).to_owned();
         self.mkdir_all(&parent);
+        let kind = NodeKind::File(std::sync::Arc::new(data.as_slice().into()));
         if let Some(node) = self.nodes.get_mut(&norm) {
-            node.kind = NodeKind::File(data.into());
+            node.kind = kind;
+            self.record(&norm, Change::Truncate(0));
         } else {
-            let ino = self.alloc_ino();
-            self.nodes.insert(
-                norm,
-                Node {
-                    ino,
-                    mode: S_IFREG | 0o644,
-                    kind: NodeKind::File(data.into()),
-                },
-            );
+            let mode = S_IFREG | 0o644;
+            self.insert(&norm, mode, kind);
+            self.record(&norm, Change::Create(mode));
         }
+        self.record(&norm, Change::Write(0, &data));
     }
 
-    pub fn read_file(&self, raw: &str) -> Option<&[u8]> {
+    pub fn read_file(&self, raw: &str) -> Option<Vec<u8>> {
         let norm = self.resolve(raw);
         match self.nodes.get(&norm)?.kind {
-            NodeKind::File(ref data) => Some(data.as_slice()),
+            NodeKind::File(ref data) => Some(data.to_vec()),
             _ => None,
         }
     }
@@ -410,15 +416,9 @@ impl MemVfs {
             if !matches!(self.nodes.get(parent), Some(n) if n.is_dir()) {
                 return Err(errno::ENOENT);
             }
-            let ino = self.alloc_ino();
-            self.nodes.insert(
-                norm.clone(),
-                Node {
-                    ino,
-                    mode: S_IFREG | (mode & 0o777 & !self.umask),
-                    kind: NodeKind::File(Default::default()),
-                },
-            );
+            let mode = S_IFREG | (mode & 0o777 & !self.umask);
+            self.insert(&norm, mode, NodeKind::File(Default::default()));
+            self.record(&norm, Change::Create(mode));
         } else if flags & oflags::O_CREAT != 0 && flags & oflags::O_EXCL != 0 {
             return Err(errno::EEXIST);
         }
@@ -430,13 +430,8 @@ impl MemVfs {
         if is_dir && (flags & oflags::O_ACCMODE != 0 || flags & oflags::O_TRUNC != 0) {
             return Err(errno::EISDIR);
         }
-        if flags & oflags::O_TRUNC != 0
-            && let Some(Node {
-                kind: NodeKind::File(data),
-                ..
-            }) = self.nodes.get_mut(&norm)
-        {
-            *data = Default::default();
+        if exists && flags & oflags::O_TRUNC != 0 {
+            self.truncate(&norm, 0)?;
         }
 
         let fd = self.next_fd;
@@ -522,13 +517,7 @@ impl MemVfs {
         let NodeKind::File(ref data) = node.kind else {
             return Err(errno::EISDIR);
         };
-        let off = offset as usize;
-        if off >= data.len() {
-            return Ok(0);
-        }
-        let n = (data.len() - off).min(buf.len());
-        buf[..n].copy_from_slice(&data[off..off + n]);
-        Ok(n)
+        Ok(data.read(offset as usize, buf))
     }
 
     pub fn write(&mut self, fd: i32, data: &[u8]) -> Result<usize, i32> {
@@ -583,18 +572,12 @@ impl MemVfs {
     }
 
     fn pwrite_path(&mut self, path: &str, offset: u64, data: &[u8]) -> Result<usize, i32> {
-        self.pgdata_written |= path.starts_with("/tmp/pglite/base/");
         let node = self.nodes.get_mut(path).ok_or(errno::ENOENT)?;
-        let NodeKind::File(ref mut file_data) = node.kind else {
+        let NodeKind::File(ref mut file) = node.kind else {
             return Err(errno::EISDIR);
         };
-        let file_data = std::sync::Arc::make_mut(file_data);
-        let off = offset as usize;
-        let end = off + data.len();
-        if end > file_data.len() {
-            file_data.resize(end, 0);
-        }
-        file_data[off..end].copy_from_slice(data);
+        std::sync::Arc::make_mut(file).write(offset as usize, data);
+        self.record(path, Change::Write(offset, data));
         Ok(data.len())
     }
 
@@ -630,7 +613,8 @@ impl MemVfs {
         let NodeKind::File(ref mut data) = node.kind else {
             return Err(errno::EISDIR);
         };
-        std::sync::Arc::make_mut(data).resize(size as usize, 0);
+        std::sync::Arc::make_mut(data).resize(size as usize);
+        self.record(&norm, Change::Truncate(size));
         Ok(())
     }
 
@@ -645,6 +629,7 @@ impl MemVfs {
             Some(node) if node.is_dir() => Err(errno::EISDIR),
             Some(_) => {
                 self.nodes.remove(&norm);
+                self.record(&norm, Change::Remove);
                 Ok(())
             }
             None => Err(errno::ENOENT),
@@ -663,6 +648,7 @@ impl MemVfs {
                     return Err(errno::ENOTEMPTY);
                 }
                 self.nodes.remove(&norm);
+                self.record(&norm, Change::Remove);
                 Ok(())
             }
             Some(_) => Err(errno::ENOTDIR),
@@ -680,6 +666,17 @@ impl MemVfs {
             return Err(errno::ENOENT);
         };
         let is_dir = node.is_dir();
+        match (journal::is_persistent(&old), journal::is_persistent(&new)) {
+            (true, true) => self.record(&old, Change::Rename(&new)),
+            (true, false) => self.record(&old, Change::Remove),
+            (false, true) => {
+                self.record(&new, Change::Create(node.mode));
+                if let NodeKind::File(data) = &node.kind {
+                    self.record(&new, Change::Write(0, &data.to_vec()));
+                }
+            }
+            (false, false) => {}
+        }
         self.nodes.insert(new.clone(), node);
         if is_dir {
             let prefix = format!("{old}/");
@@ -705,15 +702,8 @@ impl MemVfs {
         if self.nodes.contains_key(&norm) {
             return Err(errno::EEXIST);
         }
-        let ino = self.alloc_ino();
-        self.nodes.insert(
-            norm,
-            Node {
-                ino,
-                mode: S_IFLNK | 0o777,
-                kind: NodeKind::Symlink(target.to_owned()),
-            },
-        );
+        self.insert(&norm, S_IFLNK | 0o777, NodeKind::Symlink(target.to_owned()));
+        self.record(&norm, Change::Symlink(target));
         Ok(())
     }
 
@@ -733,6 +723,7 @@ impl MemVfs {
         let norm = self.resolve(raw);
         let node = self.nodes.get_mut(&norm).ok_or(errno::ENOENT)?;
         node.mode = (node.mode & S_IFMT) | (mode & 0o7777);
+        self.record(&norm, Change::Chmod(mode));
         Ok(())
     }
 
@@ -830,7 +821,7 @@ mod tests {
         let snap = vfs.snapshot_clean();
         assert_eq!(
             snap.read_file("/tmp/pglite/base/PG_VERSION"),
-            Some(b"18\n".as_slice())
+            Some(b"18\n".to_vec())
         );
         assert_eq!(snap.read_file("/tmp/pglite/base/postmaster.pid"), None);
         assert!(snap.fstat(fd).is_err());

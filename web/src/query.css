@@ -1,0 +1,333 @@
+.console .sql-host {
+  flex: 1;
+  min-height: 0;
+}
+.console .query {
+  height: 100%;
+  min-height: 430px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.console .query .tools {
+  padding: 12px 18px;
+  gap: 10px;
+}
+.console .query .tools .run {
+  margin: 0;
+  background: #00684a;
+  color: white;
+  border-color: #00684a;
+}
+.console .query .tools .run:hover,
+.work .primary:hover {
+  background: #00513b;
+}
+.query kbd {
+  font-size: 11px;
+  color: #dbfff0;
+  padding-left: 5px;
+}
+.query .sql-scope {
+  font-size: 12px;
+  color: #536770;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.console .query .stop {
+  color: #a02929;
+}
+.console :focus-visible {
+  outline: 2px solid #087655;
+  outline-offset: 2px;
+}
+.console input,
+.console textarea {
+  caret-color: #00684a;
+}
+.console ::selection {
+  background: #cbeedd;
+  color: #103e34;
+}
+.console * {
+  scrollbar-color: #a1b4b8 transparent;
+  scrollbar-width: thin;
+}
+.console .query .pogdb-editor {
+  flex: none;
+  height: 35%;
+  min-height: 115px;
+  max-height: 70%;
+  resize: vertical;
+  overflow: auto;
+  background: #fff;
+}
+.query .cm-theme,
+.query .cm-theme-light,
+.query .pogdb-editor > div {
+  height: 100%;
+}
+.query .cm-editor .cm-content {
+  padding: 13px 0;
+  line-height: 1.65;
+}
+.query .cm-editor .cm-line {
+  padding-inline: 14px;
+}
+.query .cm-gutters {
+  padding-right: 8px;
+  min-width: 46px;
+}
+.query .cm-editor .cm-lineNumbers .cm-gutterElement {
+  line-height: 1.65;
+}
+.result-bar,
+.result-options,
+.result-options label,
+.sql-history div,
+.query dialog > div,
+.sql-status,
+.sql-limit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.result-bar,
+.result-options {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: #526671;
+  flex-wrap: wrap;
+}
+.result-bar {
+  background: #f5f8f8;
+  min-height: 44px;
+  flex: none;
+}
+.result-bar strong {
+  font-size: 14px;
+  color: #213844;
+}
+.result-bar select {
+  max-width: 45%;
+}
+.result-options label,
+.result-options button,
+.query dialog button,
+.sql-status button {
+  padding: 6px 10px;
+  border: 1px solid #c1cfd2;
+  border-radius: 5px;
+  font-size: 13px;
+  color: #233f48;
+}
+.result-options label {
+  margin-right: auto;
+  min-width: 0;
+  flex: 0 1 285px;
+}
+.result-options input {
+  min-width: 0;
+  flex: 1;
+  outline: none !important;
+}
+.result-options label:focus-within {
+  border-color: #087655;
+}
+.query button:disabled {
+  opacity: 0.58;
+}
+.query .gridscroll {
+  flex: 1 0 138px;
+}
+.query .gridscroll th,
+.query .gridscroll td {
+  padding: 0;
+  border-right: 1px solid var(--line);
+}
+.query th[scope='row'],
+.query thead th:first-child {
+  text-align: right;
+  width: 46px;
+  padding: 6px 12px;
+  color: #526872;
+  position: static;
+}
+.query thead th:first-child {
+  position: sticky;
+}
+.query .gridscroll tr:hover {
+  background: #f1faf6;
+}
+.query .gridscroll :is(th, td) > button {
+  padding: 8px 12px;
+  width: 100%;
+  border-radius: 0;
+  text-align: left;
+}
+.query .gridscroll td > button {
+  display: block;
+  font: 12px/1.55 var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 48ch;
+}
+.query td i {
+  color: #586a75;
+  font-family: var(--font-sans);
+}
+.query .sql-start {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #526872;
+  padding: 24px;
+  text-align: center;
+}
+.sql-start strong {
+  color: #25434a;
+  font-size: 15px;
+}
+.console .sql-start svg {
+  color: #217458;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 5px;
+}
+.sql-limit,
+.sql-status {
+  padding: 10px 18px;
+  color: #295e50;
+  background: #edf8f3;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sql-limit {
+  background: #fff6df;
+  color: #704b0c;
+}
+.query [role='alert'] {
+  overflow-wrap: anywhere;
+}
+.query dialog,
+.sql-history {
+  margin: auto;
+  background: white;
+  color: #213844;
+  border-radius: 12px;
+  box-shadow: 0 12px 44px #14343a30;
+  padding: 18px;
+  width: min(560px, 92%);
+  max-height: 65vh;
+  overflow: auto;
+}
+.query dialog::backdrop {
+  background: #092b344d;
+}
+.query dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block: 16px;
+  user-select: all;
+  font: 13px/1.6 var(--font-mono);
+}
+.query dialog > div,
+.sql-history div {
+  justify-content: space-between;
+}
+.sql-history {
+  position: absolute;
+  z-index: 4;
+  top: 52px;
+  right: 14px;
+  font-size: 13px;
+}
+.sql-history > button {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  width: 100%;
+  padding: 10px 4px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-family: var(--font-mono);
+}
+.sql-history div {
+  margin-bottom: 12px;
+}
+@media (max-width: 700px) {
+  .query .sql-scope,
+  .query kbd,
+  .result-bar .push {
+    display: none;
+  }
+  .console .query .tools,
+  .result-options,
+  .result-bar {
+    padding: 9px 12px;
+    gap: 7px;
+  }
+  .result-options label {
+    flex: 1 0 100%;
+  }
+  .result-options input,
+  .console .work input {
+    font-size: 16px;
+  }
+  .result-options span {
+    margin-right: auto;
+  }
+  .console .query .tools button,
+  .result-options button {
+    min-height: 36px;
+  }
+  .console .query .pogdb-editor {
+    height: 30%;
+  }
+  .query .gridscroll td > button {
+    max-width: 70vw;
+  }
+  .console .query .gridscroll {
+    min-height: 160px;
+  }
+}
+
+.query .pager button {
+  padding: 5px 9px;
+  border-radius: 4px;
+  color: #125e49;
+}
+.query .pager {
+  flex: none;
+}
+.query .result-options input::placeholder {
+  color: #536872;
+}
+.query .gridscroll td > button:focus-visible {
+  outline-offset: -2px;
+}
+.query .cm-editor .cm-activeLine {
+  background: #f1f9f6;
+}
+.query .cm-editor .cm-gutters {
+  background: #fafcfc;
+}
+.query .tools h1 {
+  flex: none;
+}
+@media (max-width: 440px) {
+  .query .tools {
+    flex-wrap: wrap;
+  }
+  .query .tools button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+}

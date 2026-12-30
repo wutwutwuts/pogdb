@@ -7,6 +7,8 @@
 pub mod dylink;
 pub mod engine;
 pub mod host;
+pub mod interrupts;
+mod missing;
 pub mod syscalls;
 
 use std::path::Path;
@@ -15,7 +17,8 @@ use std::time::Instant;
 use anyhow::{Result, anyhow};
 use host::{EXIT_SENTINEL_PREFIX, HostState};
 use pogdb_vfs::MemVfs;
-use wasmtime::{Config as WasmConfig, Engine, Linker, Memory, MemoryType, Module, Store};
+pub use wasmtime::{Engine, Module};
+use wasmtime::{Config as WasmConfig, Linker, Memory, MemoryType, Store};
 
 /// Summary of a compiled PGlite WASM module.
 #[derive(Debug, Clone)]
@@ -27,7 +30,11 @@ pub struct ModuleInspection {
 }
 
 /// Tick interval for Wasmtime epoch interruption (used to abort hung WASM queries).
-pub const EPOCH_TICK_MS: u64 = 100;
+pub const EPOCH_TICK_MS: u64 = 50;
+
+/// Native stack for threads that run the engine. Must exceed `MAX_WASM_STACK`.
+pub const ENGINE_THREAD_STACK: usize = 32 * 1024 * 1024;
+const MAX_WASM_STACK: usize = 24 * 1024 * 1024;
 
 /// Create a Wasmtime `Engine` configured for PGlite modules with epoch interruption.
 pub fn create_engine() -> Result<Engine> {
@@ -36,6 +43,9 @@ pub fn create_engine() -> Result<Engine> {
     cfg.wasm_function_references(true);
     cfg.wasm_gc(true);
     cfg.epoch_interruption(true);
+    cfg.max_wasm_stack(MAX_WASM_STACK);
+    // Unused, but Wasmtime requires it to be at least as large.
+    cfg.async_stack_size(ENGINE_THREAD_STACK);
     let engine =
         Engine::new(&cfg).map_err(|err| anyhow!("failed to initialize Wasmtime engine: {err}"))?;
     let ticker_engine = engine.clone();

@@ -6,9 +6,14 @@ use std::time::Instant;
 
 use anyhow::{Result, anyhow};
 use pogdb_vfs::MemVfs;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use wasmtime::{Caller, Engine, Func, Instance, Module, Ref, Store, TypedFunc};
 
 use crate::host::HostState;
+use crate::interrupts::{self, Interrupts};
 use crate::{extract_exit_code, instantiate_module};
 
 /// Load a module from its `.cwasm` AOT cache if present, otherwise compile
@@ -18,12 +23,20 @@ pub fn load_or_compile_module(
     wasm_path: &Path,
     cache_dir: &Path,
 ) -> Result<(Module, bool, u64)> {
+    use std::hash::Hasher;
+
+    let started = Instant::now();
+    let wasm = std::fs::read(wasm_path)
+        .map_err(|e| anyhow!("failed to read {}: {e}", wasm_path.display()))?;
+    // Key the cache by content: a new PGlite version must never load old code.
+    let mut hash = std::hash::DefaultHasher::new();
+    hash.write_u32(interrupts::HOOK_REVISION);
+    hash.write(&wasm);
     let stem = wasm_path
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("module");
-    let cwasm_path = cache_dir.join(format!("{stem}.cwasm"));
-    let started = Instant::now();
+    let cwasm_path = cache_dir.join(format!("{stem}-{:016x}.cwasm", hash.finish()));
 
     if cwasm_path.exists() {
         // SAFETY: cache files are generated exclusively by this binary/engine in cache_dir.
@@ -32,7 +45,7 @@ pub fn load_or_compile_module(
         }
     }
 
-    let module = Module::from_file(engine, wasm_path)
+    let module = Module::new(engine, interrupts::add_hook(wasm)?)
         .map_err(|e| anyhow!("failed to compile {}: {e}", wasm_path.display()))?;
     let compile_ms = started.elapsed().as_millis() as u64;
 
@@ -40,8 +53,14 @@ pub fn load_or_compile_module(
         && let Ok(bytes) = module.serialize()
     {
         let tmp = cwasm_path.with_extension("cwasm.tmp");
-        if std::fs::write(&tmp, bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, &cwasm_path);
+        if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &cwasm_path).is_ok() {
+            // Drop code cached for other versions. Files still in use stay.
+            for entry in std::fs::read_dir(cache_dir).into_iter().flatten().flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with(stem) && name.ends_with(".cwasm") && entry.path() != cwasm_path {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
         }
     }
 
@@ -169,6 +188,13 @@ pub fn register_rw_callbacks(
 
 /// Live embedded PGlite instance driven directly through `pgl_set_rw_cbs`.
 pub struct PGliteSession {
+    /// Address of the guest `pgWalUsage.wal_records` counter.
+    wal_records: i32,
+    saved_wal: u64,
+    /// WAL bytes at the last checkpoint.
+    checkpoint: u64,
+    /// Some client asked for `synchronous_commit`, so commits may skip the WAL flush.
+    async_commit: bool,
     storage: Option<pogdb_vfs::Storage>,
     failed: bool,
     store: Store<HostState>,
@@ -212,6 +238,29 @@ impl PGliteSession {
             "io_method=sync",
             "-c",
             "exit_on_error=false",
+            // One WASM instance cannot start workers. A parallel plan would wait forever.
+            "-c",
+            "max_worker_processes=0",
+            "-c",
+            "max_parallel_workers=0",
+            "-c",
+            "max_parallel_workers_per_gather=0",
+            "-c",
+            "max_parallel_maintenance_workers=0",
+            // Table files already live in host memory, so a large buffer pool
+            // only stores them twice.
+            "-c",
+            "shared_buffers=16MB",
+            "-c",
+            "wal_buffers=1MB",
+            "-c",
+            "wal_recycle=off",
+            "-c",
+            "wal_init_zero=off",
+            "-c",
+            "jit=off",
+            "-c",
+            "synchronous_commit=on",
             "-D",
             "/tmp/pglite/base",
             "postgres",
@@ -270,7 +319,26 @@ impl PGliteSession {
             .get_typed_func::<(i32,), ()>(&mut store, "_emscripten_stack_restore")
             .ok();
 
+        let mut address = |name: &str| -> Option<i32> {
+            instance.get_global(&mut store, name)?.get(&mut store).i32()
+        };
+        let wal_records =
+            address("pgWalUsage").ok_or_else(|| anyhow!("missing pgWalUsage export"))?;
+        let flags = address("InterruptPending").zip(address("QueryCancelPending"));
+        if let (Some((pending, cancel)), Ok(alarm)) = (
+            flags,
+            instance.get_typed_func::<(i32, f64), ()>(&mut store, "_emscripten_timeout"),
+        ) {
+            store.data_mut().interrupts = Some(Interrupts { pending, cancel, alarm });
+        }
+        let mut since = None;
+        store.epoch_deadline_callback(move |ctx| interrupts::on_tick(ctx, &mut since));
+
         Ok(Self {
+            wal_records,
+            saved_wal: 0,
+            checkpoint: 0,
+            async_commit: false,
             store,
             loop_once,
             long_jmp,
@@ -285,82 +353,135 @@ impl PGliteSession {
     }
 
     pub fn replace_data(&mut self, mut next: Self) -> Result<()> {
-        let storage = self.storage.as_ref().ok_or_else(|| anyhow!("No storage"))?;
-        storage.save(next.vfs())?;
-        next.attach_storage(self.storage.take().unwrap());
+        let mut storage = self.storage.take().ok_or_else(|| anyhow!("No storage"))?;
+        self.store.data_mut().vfs.journal = None;
+        // This engine has no storage left, so a failure here must stop it.
+        self.failed = true;
+        next.store.data_mut().vfs.journal = Some(storage.save(next.vfs())?);
+        next.storage = Some(storage);
         *self = next;
         Ok(())
     }
 
-    pub fn attach_storage(&mut self, storage: pogdb_vfs::Storage) {
-        self.store.data_mut().vfs.pgdata_written = false;
+    /// Keep `storage` locked and save to it. Its journal must already be part
+    /// of the VFS this engine booted from.
+    pub fn attach_storage(&mut self, storage: pogdb_vfs::Storage) -> Result<()> {
         self.storage = Some(storage);
+        self.commit_journal()
     }
 
     pub fn release_storage(&mut self) {
+        self.store.data_mut().vfs.journal = None;
         self.storage = None;
     }
 
-    /// Flush any committed dirty shared buffers to `MemVfs` (when idle) and
-    /// return a clean in-memory VFS snapshot ready to boot a read-only replica.
-    pub fn snapshot_committed_vfs(&mut self) -> Result<MemVfs> {
-        if self.vfs().pgdata_written {
-            let result = self.execute(&encode_simple_query("CHECKPOINT"))?;
-            anyhow::ensure!(
-                result.ends_with(b"Z\0\0\0\x05I")
-                    && parse_backend_frames(&result)
-                        .iter()
-                        .any(|(tag, bytes)| *tag == 'C' && bytes == b"CHECKPOINT\0"),
-                "snapshot checkpoint failed"
-            );
-            if let Some(storage) = &self.storage {
-                storage.save(self.vfs())?;
-            }
-            self.store.data_mut().vfs.pgdata_written = false;
+    fn commit_journal(&mut self) -> Result<()> {
+        match &mut self.store.data_mut().vfs.journal {
+            Some(journal) => journal.commit(),
+            None => Ok(()),
         }
+    }
+
+    /// Cancel flag for the client whose statement runs next.
+    pub fn set_cancel(&mut self, cancel: Option<Arc<AtomicBool>>) {
+        self.store.data_mut().cancel = cancel;
+    }
+
+    /// Return the committed state, ready to boot a read-only replica. Call only
+    /// between transactions. The replica recovers from WAL like after a crash.
+    pub fn snapshot_committed_vfs(&mut self) -> Result<MemVfs> {
+        self.persist()?;
         Ok(self.vfs().snapshot_clean())
     }
 
-    /// Publish a complete image before acknowledging a completed transaction.
+    fn wal_usage(&self, offset: i32) -> u64 {
+        let state = self.store.data();
+        let low = state.read_u32(&self.store, self.wal_records + offset) as u64;
+        low | (state.read_u32(&self.store, self.wal_records + offset + 4) as u64) << 32
+    }
+
+    /// WAL records written since boot. Any committed change increases it.
+    pub fn wal_position(&self) -> u64 {
+        self.wal_usage(0)
+    }
+
+    /// Publish committed changes to disk. Call only between transactions.
+    fn persist(&mut self) -> Result<()> {
+        /// WAL to replay at the next start stays below this.
+        const CHECKPOINT_WAL: u64 = 16 * 1024 * 1024;
+        let compact = match (&self.storage, &self.vfs().journal) {
+            (Some(storage), Some(journal)) => storage.should_compact(journal),
+            _ => false,
+        };
+        // An asynchronous commit leaves its WAL in memory.
+        let unflushed = self.async_commit && self.wal_position() != self.saved_wal;
+        let wal_bytes = self.wal_usage(16);
+        if compact || unflushed || wal_bytes - self.checkpoint > CHECKPOINT_WAL {
+            let result = self.execute(&encode_simple_query("CHECKPOINT"))?;
+            // A client under SET ROLE may lack pg_checkpoint. The next one retries.
+            // An asynchronous commit then waits, as PostgreSQL allows.
+            let denied = frames(&result)
+                .any(|(tag, body)| tag == b'E' && body.windows(7).any(|w| w == b"C42501\0"));
+            anyhow::ensure!(
+                result.ends_with(b"Z\0\0\0\x05I")
+                    && (denied
+                        || frames(&result)
+                            .any(|(tag, body)| tag == b'C' && body == b"CHECKPOINT\0")),
+                "checkpoint failed: {}",
+                String::from_utf8_lossy(&result)
+            );
+            if !denied {
+                self.checkpoint = self.wal_usage(16);
+                self.saved_wal = self.wal_position();
+            }
+        }
+        self.commit_journal()?;
+        if compact && let Some(storage) = &mut self.storage {
+            let started = Instant::now();
+            let vfs = &mut self.store.data_mut().vfs;
+            vfs.journal = None;
+            vfs.journal = Some(storage.save(vfs)?);
+            let ms = started.elapsed().as_millis();
+            if ms > 1000 {
+                eprintln!("pogdb: rewrote the database file in {ms} ms");
+            }
+        }
+        Ok(())
+    }
+
+    /// Commit the change log before acknowledging a completed transaction.
     /// A failed save invalidates this backend so later queries cannot silently
     /// publish changes whose acknowledgement failed.
     pub fn exec_protocol_raw(&mut self, request: &[u8]) -> Result<Vec<u8>> {
         anyhow::ensure!(!self.failed, "backend failed, restart pogdb");
         self.failed = true;
-        // Interrupt any spinning WASM execution after 30s (300 * 100ms ticks) so
-        // the scheduler watchdog can recover the backend cleanly without force-kill.
-        const QUERY_EPOCH_DEADLINE: u64 = 300;
-        self.store.set_epoch_deadline(QUERY_EPOCH_DEADLINE);
+        const NAME: &[u8] = b"synchronous_commit";
+        self.async_commit |= request.len() < 65_536
+            && request.windows(NAME.len()).any(|w| w.eq_ignore_ascii_case(NAME));
+        // Statements run without a time limit. Each epoch tick delivers
+        // cancels and statement_timeout alarms into the guest.
+        self.store.set_epoch_deadline(1);
         let reply = self.execute(request);
         self.store.set_epoch_deadline(u64::MAX / 2);
+        // The statement may finish before noticing. Do not cancel the next one.
+        if let Some(cancel) = self.store.data_mut().cancel.take() {
+            cancel.store(false, Ordering::SeqCst);
+        }
+        if let Some(guest) = self.store.data().interrupts.clone() {
+            interrupts::set_cancel(&mut self.store, &guest, 0);
+        }
         let reply = reply?;
-        // A flushed WAL record is part of PGDATA even if PostgreSQL still
-        // holds the corresponding heap page in shared buffers.
-        if self.storage.is_some() && self.vfs().pgdata_written {
-            let idle = reply.ends_with(b"Z\0\0\0\x05I");
-            let complete = matches!(request.first(), Some(b'Q' | b'c' | b'f'))
-                || request.ends_with(b"S\0\0\0\x04");
-            if idle && complete {
-                self.store.set_epoch_deadline(QUERY_EPOCH_DEADLINE);
-                let result = self.execute(&encode_simple_query("CHECKPOINT"));
-                self.store.set_epoch_deadline(u64::MAX / 2);
-                let result = result?;
-                anyhow::ensure!(
-                    result.ends_with(b"Z\0\0\0\x05I")
-                        && parse_backend_frames(&result).iter()
-                            .any(|(tag, bytes)| *tag == 'C' && bytes == b"CHECKPOINT\0"),
-                    "checkpoint failed: {}", String::from_utf8_lossy(&result)
-                );
-            }
-            if let Some(storage) = &self.storage {
-                let save_start = Instant::now();
-                storage.save(self.vfs())?;
-                let ms = save_start.elapsed().as_millis();
-                if ms > 1000 {
-                    eprintln!("pogdb: slow cluster.zst save ({ms} ms)");
-                }
-            }
-            self.store.data_mut().vfs.pgdata_written = false;
+        let idle = reply.ends_with(b"Z\0\0\0\x05I");
+        let complete = matches!(request.first(), Some(b'Q' | b'c' | b'f'))
+            || request.ends_with(b"S\0\0\0\x04");
+        // Uncommitted work stays out of the committed log.
+        if idle && complete {
+            self.persist()?;
+        } else if !idle
+            && frames(&reply).any(|(tag, body)| tag == b'C' && body == b"COMMIT\0")
+        {
+            // `COMMIT; BEGIN` or `COMMIT AND CHAIN`: publish the commit now.
+            self.commit_journal()?;
         }
         self.store.data_mut().vfs.stderr.clear();
         self.failed = false;
@@ -379,14 +500,19 @@ impl PGliteSession {
             return Ok(Vec::new());
         }
 
-        let mut guard = 0usize;
-        while self.store.data().read_pos < self.store.data().read_buf.len()
-            || self.remaining.call(&mut self.store, ()).unwrap_or(0) > 0
-        {
-            guard += 1;
-            if guard > 10_000 {
-                return Err(anyhow!("protocol loop exceeded safety limit"));
+        let mut stalled = 0usize;
+        let mut last = (usize::MAX, 0);
+        loop {
+            let buffered = self.remaining.call(&mut self.store, ()).unwrap_or(0);
+            let state = self.store.data();
+            if state.read_pos >= state.read_buf.len() && buffered <= 0 {
+                break;
             }
+            // A pipeline may hold any number of messages, but each pass must consume input.
+            let progress = (state.read_pos, buffered);
+            stalled = if progress == last { stalled + 1 } else { 0 };
+            last = progress;
+            anyhow::ensure!(stalled < 100, "protocol loop made no progress");
             let sp = self
                 .stack_get
                 .as_ref()
@@ -666,6 +792,8 @@ pub fn run_initdb(
             "--no-locale",
             "-A",
             "trust",
+            // Small segments keep a new database file and its memory use small.
+            "--wal-segsize=1",
         ],
     );
 
@@ -831,6 +959,17 @@ pub fn encode_simple_query(sql: &str) -> Vec<u8> {
     out.extend_from_slice(sql.as_bytes());
     out.push(0);
     out
+}
+
+/// Iterate over backend messages as `(tag, payload)` without copying them.
+pub fn frames(mut bytes: &[u8]) -> impl Iterator<Item = (u8, &[u8])> {
+    std::iter::from_fn(move || {
+        let len = u32::from_be_bytes(bytes.get(1..5)?.try_into().ok()?) as usize;
+        let body = bytes.get(5..1 + len.max(4))?;
+        let tag = bytes[0];
+        bytes = &bytes[5 + body.len()..];
+        Some((tag, body))
+    })
 }
 
 /// Parse Postgres v3 backend message tags `(type_char, payload)` for diagnostics/tests.

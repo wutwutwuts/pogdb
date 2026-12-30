@@ -249,7 +249,10 @@ pub fn dlopen_from_vfs(caller: &mut Caller<'_, HostState>, dso_ptr: i32, path: &
                 );
             }
         } else {
-            eprintln!("[dylink] missing self GOT.mem export {sym} in {path}");
+            // The library needs data that PGlite does not have. PostgreSQL then
+            // reports that it could not load the library.
+            eprintln!("[dylink] {path} needs {sym}, which PGlite does not include");
+            return 0;
         }
     }
 
@@ -331,22 +334,8 @@ fn resolve_import(
                 if let Ok(ext) = linker.get(&mut *caller, mod_name, name) {
                     return Ok(ext);
                 }
-                // Static libraries inside side modules (e.g. OpenSSL inside `pgcrypto.so`)
-                // import POSIX/socket/syslog stubs that PGlite never invokes at runtime.
                 if let ExternType::Func(ft) = imp_ty {
-                    let ret_err = is_errno_stub(name);
-                    let f = Func::new(&mut *caller, ft.clone(), move |_, _, results| {
-                        for r in results.iter_mut() {
-                            *r = match r {
-                                Val::I32(_) => Val::I32(if ret_err { -1 } else { 0 }),
-                                Val::I64(_) => Val::I64(if ret_err { -1 } else { 0 }),
-                                Val::F32(_) => Val::F32(0),
-                                Val::F64(_) => Val::F64(0),
-                                _ => Val::I32(0),
-                            };
-                        }
-                        Ok(())
-                    });
+                    let f = crate::missing::function(caller, name, ft.clone());
                     return Ok(Extern::Func(f));
                 }
             }
@@ -396,29 +385,4 @@ fn resolve_import(
     }
 
     Err(anyhow!("symbol not found on main instance"))
-}
-
-fn is_errno_stub(name: &str) -> bool {
-    matches!(
-        name,
-        "accept"
-            | "bind"
-            | "connect"
-            | "getsockname"
-            | "getsockopt"
-            | "listen"
-            | "recvfrom"
-            | "select"
-            | "sendto"
-            | "setsockopt"
-            | "shutdown"
-            | "socket"
-            | "getaddrinfo"
-            | "getnameinfo"
-            | "dladdr"
-            | "tcgetattr"
-            | "tcsetattr"
-            | "mlock"
-            | "mprotect"
-    )
 }

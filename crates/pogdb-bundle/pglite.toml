@@ -122,3 +122,63 @@ size = 20204683
 source = "https://registry.npmjs.org/@electric-sql/pglite-postgis/-/pglite-postgis-0.2.17.tgz"
 source_sha256 = "87c2fa0b7fcb2db43389d250a824f5e03c9606d893f51af781877533d7db9d56"
 source_size = 20090810
+
+[[files]]
+name = "bloom.tar.gz"
+archive_path = "package/dist/bloom.tar.gz"
+sha256 = "49f97dfee305bdc9620e888945d5d9ddff490432e7ec3e65f6273341ab3bfea8"
+size = 5479
+
+[[files]]
+name = "dict_int.tar.gz"
+archive_path = "package/dist/dict_int.tar.gz"
+sha256 = "cecf8eae5c070ea67e804a04c96cbf7a4db4a2d9930b8762a4f62e85981e8524"
+size = 1373
+
+[[files]]
+name = "dict_xsyn.tar.gz"
+archive_path = "package/dist/dict_xsyn.tar.gz"
+sha256 = "5f67689488cd4dc4a505ba1edb331b58c3fd6b95c9c785546da6fe8f7e8c2ef1"
+size = 2002
+
+[[files]]
+name = "isn.tar.gz"
+archive_path = "package/dist/isn.tar.gz"
+sha256 = "47815c5d30a4ed2bf25223b7f18050bc7db9011e2c10e2e584ffb5ce6a146b75"
+size = 32098
+
+[[files]]
+name = "seg.tar.gz"
+archive_path = "package/dist/seg.tar.gz"
+sha256 = "2db96413ab8547e1cdf6dfd28b3da59dceb1e9f5c4e756e7c31b589efe534feb"
+size = 10021
+
+[[files]]
+name = "tsm_system_rows.tar.gz"
+archive_path = "package/dist/tsm_system_rows.tar.gz"
+sha256 = "9980001a91f7cc8e11f0bc24cc1b27931bcb7d68ac63d05de4fb4b5634b8b787"
+size = 1630
+
+[[files]]
+name = "tsm_system_time.tar.gz"
+archive_path = "package/dist/tsm_system_time.tar.gz"
+sha256 = "3acf47bcc9943eecde78bdd2c8f0b149c1208eb2cfed0c8ccc945bf3127685c9"
+size = 1732
+
+[[files]]
+name = "lo.tar.gz"
+archive_path = "package/dist/lo.tar.gz"
+sha256 = "13b0a4fe0afde018ff78edd97a48c859d65fc1bbd69877f8b7ea587d257a2275"
+size = 1627
+
+[[files]]
+name = "pg_freespacemap.tar.gz"
+archive_path = "package/dist/pg_freespacemap.tar.gz"
+sha256 = "df1600d9afac86138d583c6a3f3bb87e0df74368e937a801a76b5284813096b3"
+size = 1604
+
+[[files]]
+name = "pg_visibility.tar.gz"
+archive_path = "package/dist/pg_visibility.tar.gz"
+sha256 = "5d21d4098afa090bdb2f7b0cc60f0a1934b842cc8ad83c50398c6b9e4af881c4"
+size = 4506

@@ -94,7 +94,7 @@
 .console .brand{flex:none}
 .console .bar nav{flex:1;min-width:0;overflow:auto;gap:0}
 .console nav>div{display:flex;align-items:center;border-right:1px solid var(--line);height:43px}
-.console nav .chosen{background:white;box-shadow:inset 0 3px #00845e}
+.console nav .chosen{background:#dbf2e7;color:#005f43}
 .console nav a,.console nav a[aria-current]{height:100%;border:0;white-space:nowrap}
 .console nav button{padding:5px;margin-right:6px}
 .console .bar .push{padding-left:10px}
@@ -145,10 +145,24 @@
 .work fieldset{padding-inline:12px}
 }
 .work .sections{display:flex;border-bottom:1px solid var(--line);overflow-x:auto}
-.work .sections button{border-radius:0;border:0;border-bottom:3px solid transparent;color:#415967;font-weight:500}
+.work .sections button{border-radius:0;border:0;border-bottom:2px solid transparent;color:#415967;font-weight:500}
 .work .sections button[aria-pressed=true]{border-color:#00845e;color:#00684a}
 .work input::placeholder{color:#556670}
 .console .brand img{width:29px}
 .console code,.console pre,.console kbd,.console .cell,.machineinfo>span:nth-child(2){font-family:var(--font-mono)}
 .console .brand{font-family:var(--font-sans);letter-spacing:-0.04em}
 .console h1{letter-spacing:-0.03em}
+.ext-filter,.ext-entry,.ext-filter label,.ext-entry span{display:flex;gap:10px;align-items:center}
+.ext-filter,.ext-entry{justify-content:space-between;border-bottom:1px solid var(--line);padding:13px 4px}
+.ext-filter{flex-wrap:wrap;padding-top:0}
+.ext-filter .sections{border:0}
+.ext-filter label{padding:0 9px;border:1px solid #b9c8ce;border-radius:5px}
+.ext-filter label input{border:0;padding-inline:0}
+.ext-entry strong{font:600 14px var(--font-mono)}
+.ext-entry small{font-size:12px;color:#516672;white-space:nowrap}
+.ext-entry span{display:inline-flex;color:#00684a;gap:4px;font-size:12px;margin-left:8px}
+.ext-entry p{margin-top:4px;max-width:72ch}
+.ext-entry button{color:#00684a;flex:none}
+.ext-entry>div{min-width:0;overflow-wrap:anywhere}
+.ext-list>p{padding-block:24px}
+@media(max-width:700px){.ext-filter label,.ext-filter input{width:100%}.ext-filter .sections button{font-size:12px;padding:8px}}

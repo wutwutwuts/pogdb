@@ -331,7 +331,8 @@ fn register_emscripten_env(linker: &mut Linker<HostState>) -> anyhow::Result<()>
         caller.data().temp_ret0
     }))?;
     map_err(linker.func_wrap("env", "emscripten_date_now", || -> f64 {
-        (unix_nanos() / 1_000_000) as f64
+        // Keep sub-millisecond digits: gettimeofday() reports microseconds.
+        unix_nanos() as f64 / 1_000_000.0
     }))?;
     map_err(linker.func_wrap("env", "emscripten_get_now", || -> f64 {
         (unix_nanos() as f64) / 1_000_000.0
@@ -355,9 +356,40 @@ fn register_emscripten_env(linker: &mut Linker<HostState>) -> anyhow::Result<()>
             mem.grow(&mut caller, delta).is_ok() as i32
         },
     ))?;
-    map_err(linker.func_wrap("env", "_emscripten_runtime_keepalive_clear", || {}))?;
-    map_err(linker.func_wrap("env", "__call_sighandler", |_fp: i32, _sig: i32| {}))?;
-    map_err(linker.func_wrap("env", "_setitimer_js", |_which: i32, _ms: f64| -> i32 { 0 }))?;
+    map_err(linker.func_wrap(
+        "env",
+        crate::interrupts::HOOK_IMPORT,
+        |mut caller: Caller<'_, HostState>| {
+            crate::interrupts::on_process_interrupts(&mut caller)
+        },
+    ))?;
+    map_err(linker.func_wrap(
+        "env",
+        "__call_sighandler",
+        |mut caller: Caller<'_, HostState>, fp: i32, sig: i32| -> wasmtime::Result<()> {
+            let table = caller.data().table;
+            let handler = table
+                .and_then(|t| t.get(&mut caller, fp as u64))
+                .and_then(|r| r.as_func().flatten().copied());
+            if let Some(handler) = handler {
+                handler.typed::<(i32,), ()>(&caller)?.call(&mut caller, (sig,))?;
+            }
+            Ok(())
+        },
+    ))?;
+    // `interrupts` fires due alarms (statement_timeout and friends).
+    map_err(linker.func_wrap(
+        "env",
+        "_setitimer_js",
+        |mut caller: Caller<'_, HostState>, which: i32, ms: f64| -> i32 {
+            if let Some(timer) = caller.data_mut().timers.get_mut(which as usize) {
+                *timer = (ms > 0.0).then(|| {
+                    std::time::Instant::now() + std::time::Duration::from_secs_f64(ms / 1000.0)
+                });
+            }
+            0
+        },
+    ))?;
     map_err(linker.func_wrap(
         "env",
         "_tzset_js",
@@ -855,7 +887,15 @@ fn register_syscalls(linker: &mut Linker<HostState>) -> anyhow::Result<()> {
             0
         },
     ))?;
-    map_err(linker.func_wrap("env", "__syscall_poll", |_fds: i32, _nfds: i32, _to: i32| -> i32 { 0 }))?;
+    // Nothing is ever readable. Sleep in short steps so pg_sleep() stays
+    // cancellable without spinning. Callers check the clock and wait again.
+    map_err(linker.func_wrap("env", "__syscall_poll", |_fds: i32, _nfds: i32, ms: i32| -> i32 {
+        if ms != 0 {
+            let step = if ms < 0 { 10 } else { ms.min(10) };
+            std::thread::sleep(std::time::Duration::from_millis(step as u64));
+        }
+        0
+    }))?;
     map_err(linker.func_wrap("env", "__syscall_getuid32", || -> i32 { 0 }))?;
     map_err(linker.func_wrap("env", "__syscall_geteuid32", || -> i32 { 0 }))?;
     map_err(linker.func_wrap("env", "__syscall_getgid32", || -> i32 { 0 }))?;
@@ -927,7 +967,7 @@ fn invoke_indirect(
                         Val::I64(_) => Val::I64(0),
                         Val::F32(_) => Val::F32(0),
                         Val::F64(_) => Val::F64(0),
-                        other => other.clone(),
+                        other => *other,
                     };
                     *r = zero;
                 }

@@ -60,6 +60,8 @@ def run(home, exe):
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
         options.update(creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup)
+        # Children inherit "ignore Ctrl+C", which some shells and CI runners set.
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
 
     def query(sql):
         req = urllib.request.Request(base + "query", json.dumps({"sql": sql}).encode(),
@@ -68,7 +70,9 @@ def run(home, exe):
             return json.load(response)["rows"]
 
     for cycle in range(3):
-        proc = subprocess.Popen([exe, "up"], env=dict(os.environ, POGDB_HOME=str(home)), **options)
+        # Exercise Ctrl+C with the double-click menu waiting for keyboard input.
+        args = [exe] if cycle == 2 else [exe, "up"]
+        proc = subprocess.Popen(args, env=dict(os.environ, POGDB_HOME=str(home)), **options)
         try:
             deadline = time.monotonic() + 120
             while True:

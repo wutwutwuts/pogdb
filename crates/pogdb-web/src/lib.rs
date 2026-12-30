@@ -141,7 +141,11 @@ async fn health(State(state): State<Arc<WebState>>) -> impl IntoResponse {
         pglite_version: pogdb_bundle::pglite_version(),
         postgres_version: pogdb_bundle::postgres_version(),
         artifacts_installed: pogdb_bundle::is_installed(&state.paths),
-        home: if state.allow_remote { String::new() } else { state.paths.root().display().to_string() },
+        home: if state.allow_remote {
+            String::new()
+        } else {
+            state.paths.root().display().to_string()
+        },
         studio_assets: embedded_asset_count(),
     };
     axum::Json(payload)
@@ -272,7 +276,8 @@ async fn activity(State(state): State<Arc<WebState>>, headers: axum::http::Heade
             .get(header::HOST)
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
-        if host != format!("127.0.0.1:{}", state.port) && host != format!("localhost:{}", state.port)
+        if host != format!("127.0.0.1:{}", state.port)
+            && host != format!("localhost:{}", state.port)
         {
             return StatusCode::FORBIDDEN.into_response();
         }
@@ -295,7 +300,18 @@ async fn lan_status(State(state): State<Arc<WebState>>) -> Response {
     let Some(manager) = &state.lan else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    axum::Json(manager.lock().await.status(false)).into_response()
+    let Some(admin) = &state.admin else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let admin = admin.lock().await;
+    let mut status = manager.lock().await.status(false);
+    status["workspace"] = admin.workspace.clone().into();
+    status["revision"] = admin.revision.into();
+    if !admin.ephemeral {
+        status["saved"] =
+            pogdb_lan::profile::defaults(&state.paths.workspaces_dir().join(&admin.workspace));
+    }
+    axum::Json(status).into_response()
 }
 
 async fn nearby() -> Response {
@@ -340,9 +356,165 @@ async fn lan_change(
         )
         .fallback(static_or_spa)
         .with_state(Arc::new(remote_state));
+    // Same lock order as workspace switching. Keep selection fixed while binding.
+    let Some(admin) = &state.admin else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let admin = admin.lock().await;
     let mut manager = manager.lock().await;
-    match manager.change(&body, remote).await {
-        Ok(value) => ([(header::CACHE_CONTROL, "no-store")], axum::Json(value)).into_response(),
+    let mut body = body;
+    let starting_saved = body["action"] == "start-profile";
+    if matches!(
+        body["action"].as_str(),
+        Some("profiles" | "save-profile" | "forget-profile" | "start-profile")
+    ) {
+        if admin.ephemeral {
+            return (
+                StatusCode::BAD_REQUEST,
+                "Profiles require a persistent workspace",
+            )
+                .into_response();
+        }
+        let root = state.paths.workspaces_dir();
+        let live = manager.status(false);
+        let result = (|| -> anyhow::Result<serde_json::Value> {
+            let names = pogdb_workspace::list_clusters(&root)?;
+            if body["action"] != "profiles" {
+                anyhow::ensure!(
+                    body["revision"].as_u64() == Some(admin.revision),
+                    "Workspace changed. Refresh Studio."
+                );
+                anyhow::ensure!(
+                    live["enabled"] != true,
+                    "Stop sharing before changing profiles."
+                );
+                let name =
+                    pogdb_workspace::validate_label(body["workspace"].as_str().unwrap_or(""))?;
+                anyhow::ensure!(names.contains(&name), "Unknown workspace");
+                let path = root.join(&name);
+                let saved = pogdb_lan::profile::load(&path);
+                if body["action"] == "forget-profile" {
+                    std::fs::remove_file(path.join("lan.json"))?;
+                } else {
+                    let start = body["action"] == "start-profile";
+                    let settings = if start { &saved } else { &body };
+                    let ip = &settings["ip"];
+                    anyhow::ensure!(
+                        live["addresses"]
+                            .as_array()
+                            .is_some_and(|ips| ips.contains(ip)),
+                        "Network changed. Select a private IPv4 address."
+                    );
+                    let user = settings["user"].as_str().unwrap_or("").trim();
+                    anyhow::ensure!(
+                        !user.is_empty() && user.len() <= 63 && !user.contains([':', '\0']),
+                        "Choose a username of 1–63 bytes without a colon."
+                    );
+                    let password = if start || body["reuse"] == true {
+                        pogdb_lan::profile::password(&saved)?
+                    } else {
+                        body["password"].as_str().unwrap_or("").to_owned()
+                    };
+                    anyhow::ensure!(
+                        !password.is_empty() && password.len() <= 256 && !password.contains('\0'),
+                        "Enter a password of 1–256 bytes."
+                    );
+                    let tls = settings["tls"].as_bool().unwrap_or(true);
+                    if start {
+                        anyhow::ensure!(
+                            admin.workspace == name && admin.branch == "main",
+                            "Open this workspace on main first."
+                        );
+                        return Ok(
+                            serde_json::json!({"action":"on","user":user,"password":password,"ip":ip,"tls":tls,"remember":true,"revision":admin.revision}),
+                        );
+                    }
+                    pogdb_lan::profile::save(
+                        &path,
+                        &serde_json::json!({"ip":ip,"user":user,"tls":tls}),
+                        Some(&password),
+                    )?;
+                }
+            }
+            let profiles: Vec<_> = names
+                .iter()
+                .filter_map(|name| {
+                    let mut p = pogdb_lan::profile::defaults(&root.join(name));
+                    if p["remember"] != true {
+                        return None;
+                    }
+                    p["workspace"] = name.clone().into();
+                    Some(p)
+                })
+                .collect();
+            Ok(
+                serde_json::json!({"profiles":profiles,"addresses":live["addresses"],"supported":cfg!(windows)}),
+            )
+        })();
+        match result {
+            Ok(value) if body["action"] == "start-profile" => body = value,
+            Ok(value) => {
+                return ([(header::CACHE_CONTROL, "no-store")], axum::Json(value)).into_response();
+            }
+            Err(e) => return (StatusCode::BAD_REQUEST, format!("{e:#}")).into_response(),
+        }
+    }
+    let start = body["action"] == "on";
+    let dir = state.paths.workspaces_dir().join(&admin.workspace);
+    if start
+        && body["revision"]
+            .as_u64()
+            .is_some_and(|v| v != admin.revision)
+    {
+        return (StatusCode::CONFLICT, "Workspace changed. Choose again.").into_response();
+    }
+    if start && !starting_saved && !admin.ephemeral {
+        let saved = pogdb_lan::profile::load(&dir);
+        for key in ["user", "tls", "ip"] {
+            if body[key].is_null() && !saved[key].is_null() {
+                body[key] = saved[key].clone();
+            }
+        }
+        if body["reuse"].is_null()
+            && body["password"].is_null()
+            && saved["protected"].is_string()
+            && body["user"] == saved["user"]
+        {
+            body["reuse"] = true.into();
+            body["remember"] = true.into();
+        }
+        if body["reuse"] == true {
+            match pogdb_lan::profile::password(&saved) {
+                Ok(password) => body["password"] = password.into(),
+                Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+            }
+        }
+    }
+    match manager.change(&body, remote.clone()).await {
+        Ok(mut value) => {
+            if start && !starting_saved && !admin.ephemeral {
+                let credentials = manager.status(true);
+                let remember = body["remember"] == true;
+                let password = if remember {
+                    credentials["password"].as_str()
+                } else {
+                    None
+                };
+                if let Err(e) = pogdb_lan::profile::save(&dir, &value, password) {
+                    let _ = manager
+                        .change(&serde_json::json!({"action":"off"}), remote)
+                        .await;
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("Sharing stopped. Cannot save settings: {e}"),
+                    )
+                        .into_response();
+                }
+            }
+            value["workspace"] = admin.workspace.clone().into();
+            value["revision"] = admin.revision.into();
+            ([(header::CACHE_CONTROL, "no-store")], axum::Json(value)).into_response()
+        }
         Err(e) => (StatusCode::BAD_REQUEST, format!("{e:#}")).into_response(),
     }
 }
@@ -368,6 +540,16 @@ fn local_request(state: &WebState, headers: &axum::http::HeaderMap) -> bool {
     true
 }
 
+// Studio generates a fresh random key for each run. Remove it even when
+// the HTTP client disconnects before the backend finishes.
+static RUNS: std::sync::Mutex<Vec<(String, bool, u32, u32)>> = std::sync::Mutex::new(Vec::new());
+struct ActiveRun(u32);
+impl Drop for ActiveRun {
+    fn drop(&mut self) {
+        RUNS.lock().unwrap().retain(|entry| entry.2 != self.0);
+    }
+}
+
 async fn query(
     State(state): State<Arc<WebState>>,
     headers: axum::http::HeaderMap,
@@ -379,6 +561,20 @@ async fn query(
     let Some(manager) = &state.lan else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
+    let key = body["runId"]
+        .as_str()
+        .filter(|v| v.len() == 36 && v.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
+    if body["cancel"] == true {
+        let runs = RUNS.lock().unwrap();
+        if let Some((_, _, id, secret)) = runs
+            .iter()
+            .find(|(k, remote, _, _)| Some(k.as_str()) == key && *remote == state.allow_remote)
+        {
+            pogdb_proxy::cancel(*id, *secret);
+            return StatusCode::NO_CONTENT.into_response();
+        }
+        return (StatusCode::NOT_FOUND, "Query is no longer active.").into_response();
+    }
     let Some(sql) = body["sql"]
         .as_str()
         .filter(|s| !s.contains('\0') && !s.trim().is_empty())
@@ -415,6 +611,21 @@ async fn query(
     };
     drop(current);
     use pogdb_runtime::engine::{encode_simple_query, parse_backend_frames};
+    let _active = if let Some(key) = key {
+        let mut runs = RUNS.lock().unwrap();
+        if runs.iter().any(|r| r.0 == key) {
+            return StatusCode::CONFLICT.into_response();
+        }
+        runs.push((
+            key.to_owned(),
+            state.allow_remote,
+            client.id as u32,
+            client.secret,
+        ));
+        Some(ActiveRun(client.id as u32))
+    } else {
+        None
+    };
     let Ok(reply) = client.execute(encode_simple_query(sql)).await else {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -425,24 +636,53 @@ async fn query(
     let mut columns = Vec::new();
     let mut rows = Vec::new();
     let mut commands = Vec::new();
+    let multiple = body["multiple"] == true;
+    let limit = if multiple {
+        body["rowLimit"].as_u64().unwrap_or(500).clamp(1, 10_000) as usize
+    } else {
+        500
+    };
+    let mut results = Vec::new();
+    let mut total = 0usize;
+    let mut notices = Vec::new();
     for (tag, bytes) in parse_backend_frames(&reply) {
         match tag {
-            'E' => {
-                let message = bytes
-                    .split(|b| *b == 0)
-                    .find_map(|field| field.strip_prefix(b"M"))
-                    .unwrap_or(b"Query failed");
-                return (
-                    StatusCode::BAD_REQUEST,
-                    String::from_utf8_lossy(message).into_owned(),
-                )
-                    .into_response();
+            'E' | 'N' => {
+                let field = |tag: u8| {
+                    bytes
+                        .split(|b| *b == 0)
+                        .find_map(|part| part.strip_prefix(&[tag]))
+                        .map(|v| String::from_utf8_lossy(v).into_owned())
+                };
+                let message = field(b'M').unwrap_or_else(|| "Query failed".into());
+                if tag == 'N' {
+                    notices.push(message);
+                    continue;
+                }
+                if multiple {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        axum::Json(serde_json::json!({
+                            "message":message,"code":field(b'C'),"detail":field(b'D'),
+                            "hint":field(b'H'),"position":field(b'P')
+                        })),
+                    )
+                        .into_response();
+                }
+                return (StatusCode::BAD_REQUEST, message).into_response();
             }
-            'C' => commands.push(
-                String::from_utf8_lossy(&bytes)
+            'C' => {
+                let command = String::from_utf8_lossy(&bytes)
                     .trim_end_matches('\0')
-                    .to_string(),
-            ),
+                    .to_string();
+                if multiple {
+                    results.push(serde_json::json!({"command":command,"columns":columns,"rows":rows,"total":total}));
+                    rows.clear();
+                    columns.clear();
+                    total = 0;
+                }
+                commands.push(command);
+            }
             'T' => {
                 columns.clear();
                 rows.clear();
@@ -452,7 +692,11 @@ async fn query(
                     rest = &rest[end + 19..];
                 }
             }
-            'D' if rows.len() < 500 => {
+            'D' => {
+                total += 1;
+                if rows.len() >= limit {
+                    continue;
+                }
                 let mut row = Vec::new();
                 let mut rest = &bytes[2..];
                 while rest.len() >= 4 {
@@ -479,9 +723,10 @@ async fn query(
         )
             .into_response();
     }
-    (
-        [(header::CACHE_CONTROL, "no-store")],
-        axum::Json(serde_json::json!({"columns":columns,"rows":rows,"commands":commands})),
-    )
-        .into_response()
+    let payload = if multiple {
+        serde_json::json!({"results":results,"notices":notices})
+    } else {
+        serde_json::json!({"columns":columns,"rows":rows,"commands":commands})
+    };
+    ([(header::CACHE_CONTROL, "no-store")], axum::Json(payload)).into_response()
 }

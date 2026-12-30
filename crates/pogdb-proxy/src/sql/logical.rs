@@ -79,12 +79,35 @@ fn catalog(name: &str, root: Option<&Path>) -> String {
     )
 }
 
+// PostgreSQL 18 view columns in ordinal order, from information_schema.columns.
+// Project only non-null catalog names. Other fields keep their native types,
+// privileges and planner pushdown (important for ORM introspection).
+fn schema_view(view: &str, name: &str) -> Option<String> {
+    let columns = include_str!("information_schema.txt")
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .find(|(v, _)| *v == view)?
+        .1;
+    let fields = columns.split(',').map(|column| {
+        let field = format!(r#"v."{column}""#);
+        if column.ends_with("_catalog") || column == "catalog_name" {
+            format!(r#"CASE WHEN {field} IS NOT NULL THEN {} END::information_schema.sql_identifier AS "{column}""#, literal(name))
+        } else {
+            field
+        }
+    }).collect::<Vec<_>>().join(",");
+    Some(format!(
+        r#"(SELECT {fields} FROM information_schema."{view}" v)"#
+    ))
+}
+
 fn logical_sql(sql: &str, name: &str, user: &str, root: Option<&Path>) -> Option<String> {
     if user == "postgres"
-        && !sql
-            .as_bytes()
-            .windows(7)
-            .any(|w| w.eq_ignore_ascii_case(b"current") || w.eq_ignore_ascii_case(b"pg_data"))
+        && !sql.as_bytes().windows(7).any(|w| {
+            w.eq_ignore_ascii_case(b"current")
+                || w.eq_ignore_ascii_case(b"pg_data")
+                || w.eq_ignore_ascii_case(b"informa")
+        })
     {
         return None;
     }
@@ -96,11 +119,38 @@ fn logical_sql(sql: &str, name: &str, user: &str, root: Option<&Path>) -> Option
         Some(Token::Punct('(')) => "(",
         Some(Token::Punct(')')) => ")",
         Some(Token::Punct(';')) => ";",
+        Some(Token::QuotedIdent(w)) if w == "information_schema" => "INFORMATION_SCHEMA",
         Some(Token::QuotedIdent(w)) if w == "pg_catalog" => "PG_CATALOG",
         Some(Token::QuotedIdent(w)) if w == "pg_database" => "PG_DATABASE",
         Some(Token::QuotedIdent(w)) if w == "current_database" => "CURRENT_DATABASE",
         Some(Token::QuotedIdent(_)) => "quoted",
         _ => "",
+    };
+    let needs_alias = |next: usize| {
+        matches!(
+            word(next),
+            "" | ";"
+                | ")"
+                | "WHERE"
+                | "ORDER"
+                | "GROUP"
+                | "LIMIT"
+                | "OFFSET"
+                | "FETCH"
+                | "HAVING"
+                | "UNION"
+                | "EXCEPT"
+                | "INTERSECT"
+                | "JOIN"
+                | "INNER"
+                | "LEFT"
+                | "RIGHT"
+                | "FULL"
+                | "CROSS"
+                | "ON"
+                | "USING"
+                | "FOR"
+        )
     };
     let mut output = String::new();
     let mut copied = 0;
@@ -128,9 +178,52 @@ fn logical_sql(sql: &str, name: &str, user: &str, root: Option<&Path>) -> Option
         if word(i) == "PG_DATABASE" && word(i + 1) == "AS" && prev != "FROM" {
             cte = true;
         }
-        if !enabled || prev == "." {
+        if !enabled
+            || (prev == "."
+                && !(i >= 2 && word(i - 2) == "PG_CATALOG" && word(i) == "COL_DESCRIPTION"))
+        {
             i += 1;
             continue;
+        }
+        // TypeORM builds a three-part regclass for col_description. The
+        // regclass input function resolves the physical database internally.
+        if name != "postgres" && word(i) == "COL_DESCRIPTION" && word(i + 1) == "(" {
+            const CAST: &str = r#"('"' || table_catalog || '"."' || table_schema || '"."' || table_name || '"')::regclass"#;
+            let mut pattern = Vec::new();
+            scan(CAST, |_, _, t| pattern.push(t));
+            let start = i + 2;
+            if let Some(span) = tokens.get(start..start + pattern.len())
+                && span.iter().map(|t| &t.2).eq(pattern.iter())
+            {
+                output.push_str(&sql[copied..span[0].0]);
+                output.push_str(
+                    "pg_catalog.format('%I.%I',table_schema,table_name)::pg_catalog.regclass",
+                );
+                copied = span.last().unwrap().1;
+                i = start + span.len();
+                continue;
+            }
+        }
+        if name != "postgres"
+            && matches!(prev, "FROM" | "JOIN")
+            && word(i) == "INFORMATION_SCHEMA"
+            && word(i + 1) == "."
+        {
+            let view = match tokens.get(i + 2).map(|t| &t.2) {
+                Some(Token::Word(w)) => w.to_ascii_lowercase(),
+                Some(Token::QuotedIdent(w)) => w.clone(),
+                _ => String::new(),
+            };
+            if let Some(mut relation) = schema_view(&view, name) {
+                if needs_alias(i + 3) {
+                    relation.push_str(&format!(r#" AS "{view}""#));
+                }
+                output.push_str(&sql[copied..tokens[i].0]);
+                output.push_str(&relation);
+                copied = tokens[i + 2].1;
+                i += 3;
+                continue;
+            }
         }
         let qualified = word(i) == "PG_CATALOG" && word(i + 1) == ".";
         let j = if qualified { i + 2 } else { i };
@@ -167,30 +260,7 @@ fn logical_sql(sql: &str, name: &str, user: &str, root: Option<&Path>) -> Option
                 let mut relation = catalog_sql
                     .get_or_insert_with(|| catalog(name, root))
                     .clone();
-                if matches!(
-                    word(j + 1),
-                    "" | ";"
-                        | ")"
-                        | "WHERE"
-                        | "ORDER"
-                        | "GROUP"
-                        | "LIMIT"
-                        | "OFFSET"
-                        | "FETCH"
-                        | "HAVING"
-                        | "UNION"
-                        | "EXCEPT"
-                        | "INTERSECT"
-                        | "JOIN"
-                        | "INNER"
-                        | "LEFT"
-                        | "RIGHT"
-                        | "FULL"
-                        | "CROSS"
-                        | "ON"
-                        | "USING"
-                        | "FOR"
-                ) {
+                if needs_alias(j + 1) {
                     relation.push_str(" AS pg_database");
                 }
                 (j, relation)

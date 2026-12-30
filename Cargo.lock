@@ -1502,7 +1502,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "pogdb-bundle"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "flate2",
  "pogdb-core",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "pogdb-cli"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1534,11 +1534,12 @@ dependencies = [
  "tar",
  "tokio",
  "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "pogdb-core"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "directories 5.0.1",
  "serde",
@@ -1548,11 +1549,11 @@ dependencies = [
 
 [[package]]
 name = "pogdb-daemon"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 
 [[package]]
 name = "pogdb-lan"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1574,11 +1575,12 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "toml_edit",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "pogdb-proxy"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
  "pogdb-runtime",
@@ -1591,7 +1593,7 @@ dependencies = [
 
 [[package]]
 name = "pogdb-runtime"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
  "getrandom 0.3.4",
@@ -1599,11 +1601,12 @@ dependencies = [
  "pogdb-core",
  "pogdb-vfs",
  "wasmtime",
+ "wat",
 ]
 
 [[package]]
 name = "pogdb-vfs"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
  "fs2",
@@ -1615,7 +1618,7 @@ dependencies = [
 
 [[package]]
 name = "pogdb-web"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1636,7 +1639,7 @@ dependencies = [
 
 [[package]]
 name = "pogdb-workspace"
-version = "0.0.1"
+version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
  "pogdb-core",

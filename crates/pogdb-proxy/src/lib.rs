@@ -8,8 +8,10 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 mod scheduler;
+mod session;
 pub mod sql;
 pub use scheduler::{Client, Gateway, WorkspaceBoot};
+pub use session::cancel;
 
 use anyhow::{Context, Result};
 
@@ -18,12 +20,13 @@ use tokio::net::TcpListener;
 
 const SSL_REQUEST_CODE: u32 = 80_877_103;
 const CANCEL_REQUEST_CODE: u32 = 80_877_102;
+const GSSENC_REQUEST_CODE: u32 = 80_877_104;
 const PROTOCOL_V3: u32 = 196_608;
-/// Max time a client may sit silently while holding the exclusive backend lease
-/// (open transaction or unfinished Flush extended query). Prevents one stalled
-/// client from deadlocking the entire single-backend gateway.
+/// A client may sit silently in an open transaction for this long while others
+/// wait for the backend. Without waiters there is no limit.
 const LEASE_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-const MAX_COPY_BYTES: usize = 256 * 1024 * 1024;
+const MAX_BATCH_BYTES: usize = 256 * 1024 * 1024;
+const MAX_COPY_BYTES: usize = 1024 * 1024 * 1024;
 
 /// Bind `addr` and serve Postgres wire clients until Ctrl-C.
 pub async fn serve(
@@ -79,6 +82,129 @@ pub async fn serve_listener(
     Ok(())
 }
 
+/// Read one tagged message, tag and length included. `None` means the client
+/// left or stalled in a transaction that others wait for.
+async fn read_frame(
+    stream: &mut (impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin),
+    client: &Client,
+    limit: usize,
+) -> Result<Option<Vec<u8>>> {
+    let frame = {
+        // One pinned future: `read_exact` loses data if it is dropped midway.
+        let read = async {
+            let mut header = [0u8; 5];
+            if stream.read_exact(&mut header).await.is_err() {
+                return Ok(None);
+            }
+            let len = u32::from_be_bytes(header[1..].try_into()?) as usize;
+            anyhow::ensure!(len >= 4, "invalid message length");
+            if len > limit {
+                return Ok(Some(Vec::new()));
+            }
+            let mut frame = vec![0u8; len + 1];
+            frame[..5].copy_from_slice(&header);
+            if stream.read_exact(&mut frame[5..]).await.is_err() {
+                return Ok(None);
+            }
+            Ok(Some(frame))
+        };
+        tokio::pin!(read);
+        let started = std::time::Instant::now();
+        loop {
+            match tokio::time::timeout(std::time::Duration::from_secs(1), &mut read).await {
+                Ok(frame) => break Some(frame?),
+                Err(_) if !client.holds_lease() || !client.contended() => {}
+                Err(_) if started.elapsed() >= LEASE_IDLE_TIMEOUT => break None,
+                Err(_) => {}
+            }
+        }
+    };
+    let error = match frame {
+        Some(Some(frame)) if frame.is_empty() => {
+            error_response("FATAL", "54000", "message is too large", None)
+        }
+        Some(frame) => return Ok(frame),
+        None => error_response(
+            "FATAL",
+            "25P03",
+            "terminating connection due to idle-in-transaction timeout",
+            None,
+        ),
+    };
+    let _ = stream.write_all(&error).await;
+    let _ = stream.shutdown().await;
+    Ok(None)
+}
+
+/// Collect COPY data until the client finishes. PGlite cannot return to the
+/// network between CopyInResponse and CopyData.
+async fn collect_copy(
+    stream: &mut (impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin),
+    client: &Client,
+    batch: &mut Vec<u8>,
+    extended: bool,
+) -> Result<bool> {
+    if extended {
+        // The server ignores a Sync sent before the data.
+        batch.truncate(batch.len() - 5);
+    }
+    let mut done = false;
+    let mut too_large = false;
+    loop {
+        let Some(frame) = read_frame(stream, client, MAX_BATCH_BYTES).await? else {
+            return Ok(false);
+        };
+        match frame[0] {
+            b'd' if !done && !too_large => {
+                too_large = batch.len() + frame.len() > MAX_COPY_BYTES;
+                if !too_large {
+                    batch.extend_from_slice(&frame);
+                }
+            }
+            b'c' | b'f' if !done => {
+                done = true;
+                if too_large {
+                    let reason = b"COPY data exceeds 1 GB\0";
+                    batch.push(b'f');
+                    batch.extend_from_slice(&(4 + reason.len() as u32).to_be_bytes());
+                    batch.extend_from_slice(reason);
+                } else {
+                    batch.extend_from_slice(&frame);
+                }
+            }
+            b'S' if done => {
+                batch.extend_from_slice(&frame);
+                return Ok(true);
+            }
+            b'X' => return Ok(false),
+            _ => {}
+        }
+        if done && !extended {
+            return Ok(true);
+        }
+    }
+}
+
+/// Remove replies the client already received before it sent COPY data.
+fn strip_copy_replies(response: &mut Vec<u8>, extended: bool) {
+    let mut offset = 0;
+    let mut known = 0;
+    let mut remove = None;
+    for (tag, body) in pogdb_runtime::engine::frames(response) {
+        let end = offset + 5 + body.len();
+        if tag == b'G' {
+            remove = Some(if extended { 0..end } else { offset..end });
+            break;
+        }
+        // The statement failed before COPY started.
+        if extended && matches!(tag, b'1' | b'2' | b'n' | b't') && known == offset {
+            known = end;
+        }
+        offset = end;
+    }
+    response.drain(remove.unwrap_or(0..known));
+}
+
 pub async fn handle_client(
     mut stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
     session: Arc<Gateway>,
@@ -105,10 +231,24 @@ pub async fn handle_client(
             stream.write_all(b"N").await?;
             continue;
         }
+        if code == GSSENC_REQUEST_CODE {
+            stream.write_all(b"N").await?;
+            continue;
+        }
         if code == CANCEL_REQUEST_CODE {
+            if let Some(key) = body.get(4..12) {
+                session::cancel(
+                    u32::from_be_bytes(key[..4].try_into()?),
+                    u32::from_be_bytes(key[4..].try_into()?),
+                );
+            }
             return Ok(());
         }
-        if code == PROTOCOL_V3 {
+        if code >> 16 == PROTOCOL_V3 >> 16 {
+            if code != PROTOCOL_V3 {
+                // NegotiateProtocolVersion: only 3.0 is available here.
+                stream.write_all(b"v\0\0\0\x0c\0\x03\0\0\0\0\0\0").await?;
+            }
             let fields: Vec<&[u8]> = body[4..].split(|b| *b == 0).collect();
             let startup_param = |key: &[u8]| -> Option<&[u8]> {
                 fields
@@ -175,69 +315,59 @@ pub async fn handle_client(
                 anyhow::ensure!(user.len() <= 63, "Username exceeds PostgreSQL name length");
                 client.set_identity(user);
             }
-            let mut reply = build_startup_response();
-            let end = reply.len() - 6;
-            reply[end - 8..end - 4].copy_from_slice(&(client.id as u32).to_be_bytes());
+            let settings = startup_settings(&fields);
+            for (name, value) in &settings {
+                client.set_startup(name, value);
+            }
+            let reply = build_startup_response(client.id as u32, client.secret, &settings);
             stream.write_all(&reply).await?;
             break;
         }
         return Ok(());
     }
 
-    // 2. Query phase: read framed messages, batch extended-protocol messages until Sync/Flush.
+    let result = serve_queries(&mut stream, &session, &mut client, auth.is_none()).await;
+    drop(client);
+    session.trim();
+    result
+}
+
+/// Query phase: batch extended-protocol messages until Sync or Flush.
+async fn serve_queries(
+    stream: &mut (impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin),
+    session: &Arc<Gateway>,
+    client: &mut Client,
+    local: bool,
+) -> Result<()> {
     let mut batch: Vec<u8> = Vec::new();
-    let mut hdr = [0u8; 5];
     loop {
-        let read_hdr = if client.holds_lease() {
-            match tokio::time::timeout(LEASE_IDLE_TIMEOUT, stream.read_exact(&mut hdr)).await {
-                Ok(res) => res,
-                Err(_) => {
-                    let msg = error_and_ready(
-                        "25P03",
-                        "terminating connection due to idle-in-transaction timeout",
-                    );
-                    let _ = stream.write_all(&msg).await;
-                    let _ = stream.shutdown().await;
-                    return Ok(());
-                }
-            }
-        } else {
-            stream.read_exact(&mut hdr).await
+        let limit = MAX_BATCH_BYTES - batch.len();
+        let Some(frame) = read_frame(stream, client, limit).await? else {
+            return Ok(());
         };
-        if read_hdr.is_err() {
-            return Ok(());
-        }
-        let tag = hdr[0];
-        let len = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
-        if len < 4 || batch.len() as u64 + len as u64 + 1 > 16 * 1024 * 1024 {
-            return Ok(());
-        }
+        let tag = frame[0];
         if tag == b'X' {
             return Ok(());
-        }
-
-        let mut payload = vec![0u8; len - 4];
-        if !payload.is_empty() {
-            stream.read_exact(&mut payload).await?;
         }
 
         // Route CREATE/DROP DATABASE to isolated ephemeral PGlite shadow instances
         // when configured (so `prisma migrate dev` works natively without an external
         // shadow DB). Otherwise fail fast with SQLSTATE 0A000.
-        if auth.is_none() && tag == b'Q'
+        if local
+            && tag == b'Q'
             && batch.is_empty()
             && !client.holds_lease()
-            && let Some(ddl) = parse_db_ddl(&payload)
+            && let Some(ddl) = parse_db_ddl(&frame[5..])
         {
             let msg = match ddl {
                 DbDdl::Create { name } => match session.create_shadow_db(&name).await {
                     Ok(()) => command_complete_and_ready("CREATE DATABASE"),
-                    Err((code, err)) => error_and_ready(code, &err),
+                    Err((code, err)) => error_response("ERROR", code, &err, Some(b'I')),
                 },
                 DbDdl::Drop { name, if_exists } => {
                     match session.drop_shadow_db(&name, if_exists) {
                         Ok(()) => command_complete_and_ready("DROP DATABASE"),
-                        Err((code, err)) => error_and_ready(code, &err),
+                        Err((code, err)) => error_response("ERROR", code, &err, Some(b'I')),
                     }
                 }
             };
@@ -245,138 +375,99 @@ pub async fn handle_client(
             continue;
         }
 
-        // PGlite executes COPY FROM STDIN synchronously inside one protocol call
-        // (it cannot yield between CopyInResponse and CopyData). Synthesize
-        // CopyInResponse so the client streams CopyData until CopyDone, then
-        // submit [Q, d..., c] atomically.
-        if auth.is_none() && tag == b'Q'
-            && batch.is_empty()
-            && let Some(copy_fmt) = parse_copy_from_stdin(&payload)
-        {
-            let mut copy_in = Vec::with_capacity(8);
-            copy_in.push(b'G');
-            copy_in.extend_from_slice(&7u32.to_be_bytes());
-            copy_in.push(copy_fmt);
-            copy_in.extend_from_slice(&0u16.to_be_bytes());
-            stream.write_all(&copy_in).await?;
-
-            let mut copy_batch = Vec::with_capacity(5 + payload.len());
-            copy_batch.push(tag);
-            copy_batch.extend_from_slice(&hdr[1..5]);
-            copy_batch.extend_from_slice(&payload);
-
-            let mut aborted = false;
-            loop {
-                if stream.read_exact(&mut hdr).await.is_err() {
-                    return Ok(());
-                }
-                let ctag = hdr[0];
-                let clen = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
-                if clen < 4 || copy_batch.len().saturating_add(clen + 1) > MAX_COPY_BYTES {
-                    let msg = error_and_ready("54000", "COPY FROM STDIN exceeded 256 MiB limit");
-                    stream.write_all(&msg).await?;
-                    aborted = true;
-                    break;
-                }
-                let mut cpayload = vec![0u8; clen - 4];
-                if !cpayload.is_empty() {
-                    stream.read_exact(&mut cpayload).await?;
-                }
-                if ctag == b'f' {
-                    let reason = cpayload
-                        .split(|b| *b == 0)
-                        .next()
-                        .map(|s| String::from_utf8_lossy(s).into_owned())
-                        .unwrap_or_else(|| "COPY failed".into());
-                    let msg = error_and_ready("57014", &reason);
-                    stream.write_all(&msg).await?;
-                    aborted = true;
-                    break;
-                }
-                copy_batch.push(ctag);
-                copy_batch.extend_from_slice(&hdr[1..5]);
-                copy_batch.extend_from_slice(&cpayload);
-                if ctag == b'c' {
-                    break;
-                }
-            }
-            if aborted {
-                continue;
-            }
-            let mut resp = client.execute(copy_batch).await?;
-            // Strip the duplicate CopyInResponse ('G') since we already sent one
-            // (it may appear after `CommandComplete("BEGIN")` in a multi-statement query).
-            let mut pos = 0;
-            while pos + 5 <= resp.len() {
-                let ftag = resp[pos];
-                let flen = u32::from_be_bytes([
-                    resp[pos + 1],
-                    resp[pos + 2],
-                    resp[pos + 3],
-                    resp[pos + 4],
-                ]) as usize;
-                if flen < 4 || pos + 1 + flen > resp.len() {
-                    break;
-                }
-                if ftag == b'G' {
-                    resp.drain(pos..pos + 1 + flen);
-                    break;
-                }
-                pos += 1 + flen;
-            }
-            if !resp.is_empty() {
-                stream.write_all(&resp).await?;
-            }
+        if batch.is_empty() {
+            batch = frame;
+        } else {
+            batch.extend_from_slice(&frame);
+        }
+        if !matches!(tag, b'Q' | b'S' | b'H' | b'c' | b'f') {
             continue;
         }
-
-        batch.push(tag);
-        batch.extend_from_slice(&hdr[1..5]);
-        batch.extend_from_slice(&payload);
-
-        let should_flush = matches!(tag, b'Q' | b'S' | b'H' | b'c' | b'f');
-        if !should_flush {
-            continue;
+        let mut request = std::mem::take(&mut batch);
+        let copy = match tag {
+            b'Q' | b'S' => sql::copy_in(&request, client.plans()),
+            _ => None,
+        };
+        if let Some(copy) = &copy {
+            // The real column count is unknown until the statement runs.
+            let mut reply = copy.prelude.clone();
+            reply.extend_from_slice(b"G\0\0\0\x07");
+            reply.extend_from_slice(&[copy.format, 0, 0]);
+            stream.write_all(&reply).await?;
+            if !collect_copy(stream, client, &mut request, tag == b'S').await? {
+                return Ok(());
+            }
         }
-
-        let resp = client.execute(std::mem::take(&mut batch)).await?;
-        if !resp.is_empty() {
-            stream.write_all(&resp).await?;
+        let mut response = client.execute(request).await?;
+        if copy.is_some() {
+            strip_copy_replies(&mut response, tag == b'S');
+        }
+        if !response.is_empty() {
+            stream.write_all(&response).await?;
+        }
+        if client.closed {
+            // The engine restarted, so this session no longer exists.
+            stream.shutdown().await?;
+            return Ok(());
         }
     }
 }
 
-fn error_and_ready(code: &str, message: &str) -> Vec<u8> {
-    let mut body = Vec::new();
-    body.extend_from_slice(b"SERROR\0V");
-    body.extend_from_slice(b"ERROR\0C");
-    body.extend_from_slice(code.as_bytes());
-    body.push(0);
-    body.push(b'M');
-    body.extend_from_slice(message.as_bytes());
-    body.extend_from_slice(b"\0\0");
-
-    let mut out = Vec::with_capacity(5 + body.len() + 6);
-    out.push(b'E');
-    out.extend_from_slice(&((4 + body.len()) as u32).to_be_bytes());
-    out.extend_from_slice(&body);
-    out.extend_from_slice(b"Z\0\0\0\x05I");
+/// Settings from the startup packet: `TimeZone=...` and `options=-c name=value`.
+fn startup_settings(fields: &[&[u8]]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for pair in fields.chunks_exact(2) {
+        let (Ok(name), Ok(value)) = (std::str::from_utf8(pair[0]), std::str::from_utf8(pair[1]))
+        else {
+            continue;
+        };
+        match name {
+            "" => break,
+            "user" | "database" | "replication" => {}
+            "options" => {
+                // Backslash escapes the next character, as in PostgreSQL.
+                let mut words = vec![String::new()];
+                let mut chars = value.chars();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '\\' => words.last_mut().unwrap().extend(chars.next()),
+                        c if c.is_whitespace() => words.push(String::new()),
+                        c => words.last_mut().unwrap().push(c),
+                    }
+                }
+                let mut words = words.into_iter().filter(|w| !w.is_empty());
+                while let Some(word) = words.next() {
+                    let setting = if word == "-c" {
+                        words.next()
+                    } else {
+                        word.strip_prefix("--")
+                            .or_else(|| word.strip_prefix("-c"))
+                            .map(str::to_owned)
+                    };
+                    if let Some((name, value)) = setting.as_deref().and_then(|s| s.split_once('=')) {
+                        out.push((name.replace('-', "_"), value.to_owned()));
+                    }
+                }
+            }
+            _ if name.starts_with("_pq_.") => {}
+            _ => out.push((name.to_owned(), value.to_owned())),
+        }
+    }
     out
 }
 
-fn parse_copy_from_stdin(payload: &[u8]) -> Option<u8> {
-    let raw = payload.split(|b| *b == 0).next()?;
-    let s = strip_leading_comments(std::str::from_utf8(raw).ok()?);
-    // Support both standalone `COPY ... FROM STDIN` and `BEGIN; COPY ... FROM STDIN`.
-    for stmt in s.split(';') {
-        let st = strip_leading_comments(stmt);
-        let lower = st.to_ascii_lowercase();
-        if lower.starts_with("copy ") && lower.contains("from stdin") {
-            let is_binary = lower.contains("format binary") || lower.contains(" binary");
-            return Some(if is_binary { 1 } else { 0 });
-        }
+/// Build an ErrorResponse, followed by ReadyForQuery if `status` is given.
+pub(crate) fn error_response(severity: &str, code: &str, message: &str, status: Option<u8>) -> Vec<u8> {
+    let body = format!("S{severity}\0V{severity}\0C{code}\0M{message}\0\0");
+    let mut out = Vec::with_capacity(5 + body.len() + 6);
+    out.push(b'E');
+    out.extend_from_slice(&((4 + body.len()) as u32).to_be_bytes());
+    out.extend_from_slice(body.as_bytes());
+    if let Some(status) = status {
+        out.extend_from_slice(b"Z\0\0\0\x05");
+        out.push(status);
     }
-    None
+    out
 }
 
 fn command_complete_and_ready(tag: &str) -> Vec<u8> {
@@ -463,7 +554,7 @@ fn parse_db_ddl(payload: &[u8]) -> Option<DbDdl> {
 
 /// Synthesize `AuthenticationOk`, standard `ParameterStatus` messages,
 /// `BackendKeyData`, and `ReadyForQuery('I')`.
-pub fn build_startup_response() -> Vec<u8> {
+pub fn build_startup_response(pid: u32, secret: u32, settings: &[(String, String)]) -> Vec<u8> {
     let mut out = Vec::with_capacity(256);
 
     // AuthenticationOk ('R', len=8, 0)
@@ -480,8 +571,14 @@ pub fn build_startup_response() -> Vec<u8> {
         ("standard_conforming_strings", "on"),
         ("TimeZone", "UTC"),
         ("is_superuser", "on"),
+        ("application_name", ""),
     ];
     for (k, v) in params {
+        let v = settings
+            .iter()
+            .rev()
+            .find(|(name, _)| name.eq_ignore_ascii_case(k) && k != "DateStyle")
+            .map_or(v, |(_, value)| value.as_str());
         let len = (4 + k.len() + 1 + v.len() + 1) as i32;
         out.push(b'S');
         out.extend_from_slice(&len.to_be_bytes());
@@ -494,8 +591,8 @@ pub fn build_startup_response() -> Vec<u8> {
     // BackendKeyData ('K', len=12, pid, secret)
     out.push(b'K');
     out.extend_from_slice(&12i32.to_be_bytes());
-    out.extend_from_slice(&(std::process::id() as i32).to_be_bytes());
-    out.extend_from_slice(&123_456i32.to_be_bytes());
+    out.extend_from_slice(&pid.to_be_bytes());
+    out.extend_from_slice(&secret.to_be_bytes());
 
     // ReadyForQuery ('Z', len=5, 'I')
     out.push(b'Z');
@@ -510,23 +607,21 @@ mod tests {
 
     #[test]
     fn startup_response_contains_auth_and_ready() {
-        let resp = build_startup_response();
+        let resp = build_startup_response(7, 9, &[]);
         assert_eq!(resp[0], b'R');
         assert_eq!(&resp[resp.len() - 6..], b"Z\0\0\0\x05I");
     }
 
     #[test]
-    fn parses_copy_from_stdin() {
+    fn reads_startup_options() {
+        let packet = b"user\0me\0TimeZone\0Asia/Bangkok\0options\0-c search_path=a,\\ b --work-mem=8MB -cjit=off\0\0";
+        let fields: Vec<&[u8]> = packet.split(|b| *b == 0).collect();
+        let settings = startup_settings(&fields);
+        let settings: Vec<_> = settings.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
         assert_eq!(
-            parse_copy_from_stdin(b"COPY foo(a, b) FROM STDIN;\0"),
-            Some(0)
+            settings,
+            [("TimeZone", "Asia/Bangkok"), ("search_path", "a, b"), ("work_mem", "8MB"), ("jit", "off")]
         );
-        assert_eq!(
-            parse_copy_from_stdin(b"BEGIN; COPY foo FROM STDIN WITH (FORMAT binary);\0"),
-            Some(1)
-        );
-        assert_eq!(parse_copy_from_stdin(b"COPY foo TO STDOUT\0"), None);
-        assert_eq!(parse_copy_from_stdin(b"SELECT 1\0"), None);
     }
 
     #[test]
@@ -549,8 +644,8 @@ mod tests {
     }
 
     #[test]
-    fn error_and_ready_has_sqlstate_and_idle() {
-        let msg = error_and_ready("0A000", "nope");
+    fn error_response_has_sqlstate_and_idle() {
+        let msg = error_response("ERROR", "0A000", "nope", Some(b'I'));
         assert_eq!(msg[0], b'E');
         assert!(msg.windows(6).any(|w| w == b"C0A000"));
         assert_eq!(&msg[msg.len() - 6..], b"Z\0\0\0\x05I");

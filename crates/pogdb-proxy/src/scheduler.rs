@@ -1,6 +1,11 @@
+use crate::error_response;
+use crate::session::{
+    Backend, CancelToken, Plans, Queued, Session, has_error, has_sqlstate, split_frames,
+    statement_name,
+};
 use crate::sql::{BatchClass, classify_batch};
 use anyhow::{Result, ensure};
-use pogdb_runtime::engine::{PGliteSession, encode_simple_query, parse_backend_frames};
+use pogdb_runtime::engine::PGliteSession;
 use pogdb_vfs::MemVfs;
 use std::{
     collections::HashMap,
@@ -24,9 +29,10 @@ pub type ShadowBoot = Arc<dyn Fn() -> Result<PGliteSession> + Send + Sync>;
 pub type SnapshotBoot = Arc<dyn Fn(MemVfs) -> Result<PGliteSession> + Send + Sync>;
 
 const MAX_SHADOW_DBS: usize = 4;
-const SYNC: &[u8] = b"S\0\0\0\x04";
-const IDLE: &[u8] = b"Z\0\0\0\x05I";
-const IN_TX: &[u8] = b"Z\0\0\0\x05T";
+/// Free the read replica when nothing used it for this long.
+const READER_IDLE: Duration = Duration::from_secs(30);
+/// Close workspaces without clients after this long.
+const PROJECT_IDLE: Duration = Duration::from_secs(300);
 
 pub type WorkspaceBoot = Arc<dyn Fn(&std::path::Path, bool) -> Result<PGliteSession> + Send + Sync>;
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
@@ -44,21 +50,19 @@ pub struct Gateway {
     started: std::time::Instant,
     backend: Arc<Mutex<Backend>>,
     reader: Arc<Mutex<Option<(u64, Backend)>>>,
+    reader_used: Arc<std::sync::Mutex<std::time::Instant>>,
+    /// Last committed state and its WAL position while a transaction is open.
     committed_vfs: Arc<std::sync::Mutex<Option<(u64, Arc<MemVfs>)>>>,
-    epoch: Arc<AtomicU64>,
+    /// Clients waiting for the backend.
+    queued: AtomicUsize,
+    /// When the last client left.
+    idle_since: std::sync::Mutex<std::time::Instant>,
     last_success_ms: Arc<AtomicU64>,
 
     shadow_boot: Option<ShadowBoot>,
     recover_boot: Option<ShadowBoot>,
     snapshot_boot: Option<SnapshotBoot>,
     shadows: std::sync::Mutex<HashMap<String, Arc<Gateway>>>,
-}
-
-struct Backend {
-    pg: PGliteSession,
-    last: usize,
-    pending: bool,
-    extended: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -71,28 +75,15 @@ enum VirtualTx {
     Failed,
 }
 
-enum SnapshotOutcome {
-    Executed {
-        plans: HashMap<Vec<u8>, Vec<u8>>,
-        response: Vec<u8>,
-    },
-    FallbackToPrimary {
-        plans: HashMap<Vec<u8>, Vec<u8>>,
-    },
-}
-
 impl Gateway {
     pub fn new(pg: PGliteSession) -> Self {
         Self {
-            backend: Arc::new(Mutex::new(Backend {
-                pg,
-                last: 0,
-                pending: false,
-                extended: false,
-            })),
-            reader: Arc::new(Mutex::new(None)),
-            committed_vfs: Arc::new(std::sync::Mutex::new(None)),
-            epoch: Arc::new(AtomicU64::new(1)),
+            backend: Arc::new(Mutex::new(Backend::new(pg))),
+            reader: Default::default(),
+            reader_used: Arc::new(std::sync::Mutex::new(std::time::Instant::now())),
+            committed_vfs: Default::default(),
+            queued: Default::default(),
+            idle_since: std::sync::Mutex::new(std::time::Instant::now()),
             last_success_ms: Arc::new(AtomicU64::new(0)),
             events: Default::default(),
             logical_name: "default".into(),
@@ -329,13 +320,24 @@ impl Gateway {
         } else {
             backend.pg = next;
         }
-        backend.last = 0;
-        backend.pending = false;
-        backend.extended = false;
+        backend.reset();
         *reader = None;
         *self.committed_vfs.lock().unwrap() = None;
-        self.epoch.fetch_add(1, Ordering::SeqCst);
         Ok(())
+    }
+
+    /// Close workspaces that stay without clients, to give their memory back.
+    pub fn trim(self: &Arc<Self>) {
+        let root = Arc::downgrade(self);
+        tokio::spawn(async move {
+            tokio::time::sleep(PROJECT_IDLE + Duration::from_secs(1)).await;
+            if let Some(root) = root.upgrade() {
+                root.projects.lock().unwrap().retain(|_, project| {
+                    Arc::strong_count(project) > 1
+                        || project.idle_since.lock().unwrap().elapsed() < PROJECT_IDLE
+                });
+            }
+        });
     }
 
     pub fn activity(&self) -> serde_json::Value {
@@ -393,6 +395,8 @@ impl Gateway {
         );
 
         self.log("Connected", id);
+        let random = std::hash::RandomState::new();
+        let secret = std::hash::BuildHasher::hash_one(&random, id) as u32;
         Client {
             user: "postgres".into(),
             shared: false,
@@ -402,8 +406,10 @@ impl Gateway {
             virtual_tx: VirtualTx::None,
             session_lock_timeout: None,
             tx_lock_timeout: None,
-            settings: None,
-            plans: HashMap::new(),
+            session: Session::default(),
+            cancel: CancelToken::register(id as u32, secret),
+            secret,
+            closed: false,
         }
     }
 }
@@ -417,13 +423,19 @@ pub struct Client {
     virtual_tx: VirtualTx,
     session_lock_timeout: Option<u64>,
     tx_lock_timeout: Option<Option<u64>>,
-    settings: Option<String>,
-    plans: HashMap<Vec<u8>, Vec<u8>>,
+    session: Session,
+    cancel: Arc<CancelToken>,
+    /// Key a CancelRequest must present together with `id`.
+    pub secret: u32,
+    /// The engine restarted and lost this session. Close the connection.
+    pub closed: bool,
 }
 
 impl Drop for Client {
     fn drop(&mut self) {
+        CancelToken::unregister(self.id as u32);
         self.gateway.entries.lock().unwrap().remove(&self.id);
+        *self.gateway.idle_since.lock().unwrap() = std::time::Instant::now();
         self.gateway.log("Disconnected", self.id);
         self.lease = None;
     }
@@ -438,6 +450,23 @@ impl Client {
 
     pub fn restrict_to_shared(&mut self) {
         self.shared = true;
+    }
+
+    /// Apply a setting from the startup packet, like PostgreSQL does.
+    pub fn set_startup(&mut self, name: &str, value: &str) {
+        self.session.set(name, value);
+        if name.eq_ignore_ascii_case("lock_timeout") {
+            self.session_lock_timeout = crate::sql::parse_pg_duration_ms(value).filter(|ms| *ms > 0);
+        }
+    }
+
+    pub fn plans(&self) -> &Plans {
+        &self.session.plans
+    }
+
+    /// Whether another client is waiting for the backend.
+    pub fn contended(&self) -> bool {
+        self.gateway.queued.load(Ordering::SeqCst) > 0
     }
 
     /// True only when this client holds the exclusive Primary write lease.
@@ -459,7 +488,7 @@ impl Client {
         }
     }
 
-    fn fail_lock_unavailable(&mut self, msg: &str) -> Vec<u8> {
+    fn fail(&mut self, code: &str, msg: &str) -> Vec<u8> {
         self.gateway.log("SQL error", self.id);
         let rfq = match self.virtual_tx {
             VirtualTx::Open { .. } | VirtualTx::Failed => {
@@ -472,10 +501,44 @@ impl Client {
                 b'I'
             }
         };
-        build_error_and_rfq("55P03", msg, rfq)
+        error_response("ERROR", code, msg, Some(rfq))
+    }
+
+    /// Wait for the backend. A cancel or `limit` ends the wait with an SQL error.
+    async fn lock_primary(
+        &self,
+        limit: Option<u64>,
+    ) -> std::result::Result<OwnedMutexGuard<Backend>, (&'static str, &'static str)> {
+        if let Ok(guard) = self.gateway.backend.clone().try_lock_owned() {
+            return Ok(guard);
+        }
+        self.state("Queued");
+        let _queued = Queued::new(&self.gateway.queued);
+        let wake = self.cancel.wake.notified();
+        tokio::pin!(wake);
+        wake.as_mut().enable();
+        let cancelled = ("57014", "canceling statement due to user request");
+        if self.cancel.flag.load(Ordering::SeqCst) {
+            return Err(cancelled);
+        }
+        tokio::select! {
+            guard = self.gateway.backend.clone().lock_owned() => Ok(guard),
+            _ = wake => Err(cancelled),
+            _ = tokio::time::sleep(Duration::from_millis(limit.unwrap_or(0))), if limit.is_some() => {
+                Err(("55P03", "canceling statement due to lock timeout"))
+            }
+        }
     }
 
     pub async fn execute(&mut self, request: Vec<u8>) -> Result<Vec<u8>> {
+        self.cancel.flag.store(false, Ordering::SeqCst);
+        self.cancel.active.store(true, Ordering::SeqCst);
+        let result = self.dispatch(request).await;
+        self.cancel.active.store(false, Ordering::SeqCst);
+        result
+    }
+
+    async fn dispatch(&mut self, request: Vec<u8>) -> Result<Vec<u8>> {
         let root = if self.shared {
             None
         } else {
@@ -486,12 +549,17 @@ impl Client {
         // 1. If this client ALREADY holds the Primary lease (active physical tx or
         //    unfinished Flush extended pipeline), go straight to Primary.
         if let Some(lease) = self.lease.take() {
-            let class = classify_batch(&request, &self.plans);
+            let class = classify_batch(&request, &self.session.plans);
             let lt_update = match class {
                 BatchClass::SetLocal { lock_timeout, .. } => {
                     lock_timeout.map(LocalOrSession::Local)
                 }
-                BatchClass::WriteOrLock { lock_timeout, .. } => {
+                BatchClass::WriteOrLock {
+                    lock_timeout,
+                    session,
+                    ..
+                } => {
+                    self.note_settings(session, &request);
                     lock_timeout.map(LocalOrSession::Session)
                 }
                 _ => None,
@@ -501,7 +569,7 @@ impl Client {
                 .await;
         }
 
-        let class = classify_batch(&request, &self.plans);
+        let class = classify_batch(&request, &self.session.plans);
 
         // 2. Handle failed virtual transaction state (`25P02`) without touching WASM.
         if matches!(self.virtual_tx, VirtualTx::Failed) {
@@ -509,7 +577,7 @@ impl Client {
                 BatchClass::Rollback { .. } | BatchClass::Commit { .. } => {
                     self.state("Running");
                     let out =
-                        synthesize_utility_response(&request, &mut self.plans, "ROLLBACK", b'I')?;
+                        synthesize_utility_response(&request, &mut self.session.plans, "ROLLBACK", b'I')?;
                     self.virtual_tx = VirtualTx::None;
                     self.tx_lock_timeout = None;
                     self.gateway.log("Batch completed", self.id);
@@ -520,10 +588,11 @@ impl Client {
                     self.state("Running");
                     self.gateway.log("SQL error", self.id);
                     self.state("Failed transaction");
-                    Ok(build_error_and_rfq(
+                    Ok(error_response(
+                        "ERROR",
                         "25P02",
                         "current transaction is aborted, commands ignored until end of transaction block",
-                        b'E',
+                        Some(b'E'),
                     ))
                 }
             };
@@ -532,10 +601,15 @@ impl Client {
         // 3. Handle virtual transaction lifecycle (`BEGIN`, `COMMIT`, `ROLLBACK`, `SET LOCAL lock_timeout`).
         match &class {
             BatchClass::Begin { sql, .. } if matches!(self.virtual_tx, VirtualTx::None) => {
-                if is_safe_virtual_begin(sql) {
+                let default_mode = !self
+                    .session
+                    .restore
+                    .iter()
+                    .any(|sql| sql.contains("default_transaction_"));
+                if default_mode && is_safe_virtual_begin(sql) {
                     self.state("Running");
                     let out =
-                        synthesize_utility_response(&request, &mut self.plans, "BEGIN", b'T')?;
+                        synthesize_utility_response(&request, &mut self.session.plans, "BEGIN", b'T')?;
                     self.virtual_tx = VirtualTx::Open {
                         begin_sql: sql.clone(),
                         local_settings: Vec::new(),
@@ -548,7 +622,7 @@ impl Client {
             }
             BatchClass::Commit { .. } if matches!(self.virtual_tx, VirtualTx::Open { .. }) => {
                 self.state("Running");
-                let out = synthesize_utility_response(&request, &mut self.plans, "COMMIT", b'I')?;
+                let out = synthesize_utility_response(&request, &mut self.session.plans, "COMMIT", b'I')?;
                 self.virtual_tx = VirtualTx::None;
                 self.tx_lock_timeout = None;
                 self.gateway.log("Batch completed", self.id);
@@ -557,7 +631,7 @@ impl Client {
             }
             BatchClass::Rollback { .. } if matches!(self.virtual_tx, VirtualTx::Open { .. }) => {
                 self.state("Running");
-                let out = synthesize_utility_response(&request, &mut self.plans, "ROLLBACK", b'I')?;
+                let out = synthesize_utility_response(&request, &mut self.session.plans, "ROLLBACK", b'I')?;
                 self.virtual_tx = VirtualTx::None;
                 self.tx_lock_timeout = None;
                 self.gateway.log("Batch completed", self.id);
@@ -570,7 +644,7 @@ impl Client {
                 ..
             } if matches!(self.virtual_tx, VirtualTx::Open { .. }) => {
                 self.state("Running");
-                let out = synthesize_utility_response(&request, &mut self.plans, "SET", b'T')?;
+                let out = synthesize_utility_response(&request, &mut self.session.plans, "SET", b'T')?;
                 self.tx_lock_timeout = Some(*lt);
                 if let VirtualTx::Open { local_settings, .. } = &mut self.virtual_tx {
                     local_settings.push(sql.clone());
@@ -582,29 +656,29 @@ impl Client {
             _ => {}
         }
 
-        // 4. Non-blocking READ COMMITTED path for pure read queries!
-        if matches!(class, BatchClass::ReadOnly) {
-            if let Ok(primary_guard) = self.gateway.backend.clone().try_lock_owned() {
-                return self.execute_read_on_primary(primary_guard, request).await;
-            }
-            if self.gateway.snapshot_boot.is_some()
-                && self.gateway.committed_vfs.lock().unwrap().is_some()
-            {
-                if let Some(resp) = self.try_execute_on_snapshot(&request).await? {
-                    return Ok(resp);
+        // 4. Non-blocking READ COMMITTED path for pure read queries. Reads that
+        //    depend on the transaction itself (`now()`, cursors) need a real one.
+        let in_virtual_tx = matches!(self.virtual_tx, VirtualTx::Open { .. });
+        if let BatchClass::ReadOnly { needs_tx } = class
+            && !(needs_tx && in_virtual_tx)
+        {
+            let mut guard = self.gateway.backend.clone().try_lock_owned().ok();
+            if guard.is_none() {
+                if let Some(response) = self.try_execute_on_snapshot(&request).await? {
+                    return Ok(response);
+                }
+                // Busy with a single statement. Wait instead of booting a replica.
+                if self.gateway.committed_vfs.lock().unwrap().is_none() {
+                    guard = match self.lock_primary(None).await {
+                        Ok(guard) => Some(guard),
+                        Err((code, msg)) => return Ok(self.fail(code, msg)),
+                    };
                 }
             }
-            // Primary was only momentarily busy with an auto-commit statement (no open tx),
-            // or the read hit `25006` (hidden write inside a function) and needs promotion.
-            if self.gateway.committed_vfs.lock().unwrap().is_none()
-                && matches!(self.virtual_tx, VirtualTx::None | VirtualTx::Open { .. })
+            if let Some(guard) = guard
+                && let Some(response) = self.execute_read_on_primary(guard, &request).await?
             {
-                self.state("Queued");
-                let primary_guard = self.gateway.backend.clone().lock_owned().await;
-                if !primary_guard.pending && !primary_guard.extended {
-                    return self.execute_read_on_primary(primary_guard, request).await;
-                }
-                drop(primary_guard);
+                return Ok(response);
             }
         }
 
@@ -614,7 +688,11 @@ impl Client {
                 nowait,
                 starts_tx,
                 lock_timeout,
-            } => (nowait, starts_tx, lock_timeout.map(LocalOrSession::Session)),
+                session,
+            } => {
+                self.note_settings(session, &request);
+                (nowait, starts_tx, lock_timeout.map(LocalOrSession::Session))
+            }
             BatchClass::SetLocal { lock_timeout, .. } => {
                 (false, false, lock_timeout.map(LocalOrSession::Local))
             }
@@ -628,28 +706,14 @@ impl Client {
                 let primary_has_open_tx = self.gateway.committed_vfs.lock().unwrap().is_some();
                 if nowait && primary_has_open_tx {
                     self.state("Running");
-                    return Ok(
-                        self.fail_lock_unavailable("could not obtain lock on row in relation")
-                    );
+                    return Ok(self.fail("55P03", "could not obtain lock on row in relation"));
                 }
-                self.state("Queued");
-                if let Some(ms) = self.effective_lock_timeout()
-                    && primary_has_open_tx
-                {
-                    match tokio::time::timeout(
-                        Duration::from_millis(ms),
-                        self.gateway.backend.clone().lock_owned(),
-                    )
-                    .await
-                    {
-                        Ok(guard) => guard,
-                        Err(_) => {
-                            return Ok(self
-                                .fail_lock_unavailable("canceling statement due to lock timeout"));
-                        }
-                    }
-                } else {
-                    self.gateway.backend.clone().lock_owned().await
+                let limit = self
+                    .effective_lock_timeout()
+                    .filter(|_| primary_has_open_tx);
+                match self.lock_primary(limit).await {
+                    Ok(guard) => guard,
+                    Err((code, msg)) => return Ok(self.fail(code, msg)),
                 }
             }
         };
@@ -669,143 +733,146 @@ impl Client {
             .await
     }
 
+    /// Remember that settings must be captured before another client runs.
+    fn note_settings(&mut self, changed: bool, request: &[u8]) {
+        if changed {
+            let session = &mut self.session;
+            session.dirty = true;
+            crate::sql::custom_settings(request, &session.plans, &mut session.custom);
+        }
+    }
+
+    /// Returns `None` when a read inside a virtual transaction turned out to
+    /// write, so the caller must run it in a real transaction.
     async fn execute_read_on_primary(
         &mut self,
         mut backend: OwnedMutexGuard<Backend>,
-        request: Vec<u8>,
-    ) -> Result<Vec<u8>> {
+        request: &[u8],
+    ) -> Result<Option<Vec<u8>>> {
         self.state("Running");
         let id = self.id;
-        let settings = self.settings.clone();
-        let mut plans = std::mem::take(&mut self.plans);
+        let mut session = std::mem::take(&mut self.session);
+        let request = request.to_vec();
         let recover_boot = self.gateway.recover_boot.clone();
         let committed_vfs = self.gateway.committed_vfs.clone();
+        let cancel = self.cancel.flag.clone();
+        let in_tx = matches!(self.virtual_tx, VirtualTx::Open { .. });
 
-        let (backend, plans, mut response) = tokio::task::spawn_blocking(move || -> Result<_> {
-            let mut result = (|| -> Result<Vec<u8>> {
-                backend.prepare_for_client(id, &settings, &plans, true)?;
+        let (session, result) = tokio::task::spawn_blocking(move || -> Result<_> {
+            let mut run = || -> Result<Vec<u8>> {
+                backend.prepare_for_client(id, &session, false)?;
                 *committed_vfs.lock().unwrap() = None;
-                let (resp, _was_pending) = backend.run_batch(&request, &mut plans)?;
-                if backend.pending {
-                    let _ = backend.reset("ROLLBACK");
-                    backend.pending = false;
+                if in_tx {
+                    // A hidden write must not survive a later ROLLBACK.
+                    backend.run("BEGIN READ ONLY", b'T')?;
                 }
-                Ok(resp)
-            })();
-            if result.is_err()
-                && let Some(boot) = recover_boot
-            {
-                result = backend.try_recover(&boot, &committed_vfs);
-            }
-            Ok((backend, plans, result?))
+                let response = backend.run_batch(&request, &mut session, &cancel)?;
+                if backend.pending {
+                    backend.run("ROLLBACK", b'I')?;
+                }
+                Ok(response)
+            };
+            let result = match (run(), recover_boot) {
+                (Err(error), Some(boot)) => {
+                    eprintln!("pogdb: engine error, restarting: {error:#}");
+                    backend.recover(|| boot())?;
+                    None
+                }
+                (result, _) => Some(result?),
+            };
+            Ok((session, result))
         })
         .await??;
 
-        self.plans = plans;
-        drop(backend);
+        self.session = session;
+        let Some(mut response) = result else {
+            return Ok(Some(self.close_after_restart()));
+        };
+        if in_tx && has_sqlstate(&response, b"25006") {
+            return Ok(None);
+        }
         self.finish_read_response(&mut response);
-        Ok(response)
+        Ok(Some(response))
+    }
+
+    fn close_after_restart(&mut self) -> Vec<u8> {
+        self.closed = true;
+        self.virtual_tx = VirtualTx::None;
+        self.state("Idle");
+        self.gateway.log("Engine restarted", self.id);
+        error_response(
+            "FATAL",
+            "57P01",
+            "The database engine stopped on this statement and restarted at the last commit. Connect again.",
+            None,
+        )
     }
 
     async fn try_execute_on_snapshot(&mut self, request: &[u8]) -> Result<Option<Vec<u8>>> {
         let Some(snapshot_boot) = self.gateway.snapshot_boot.clone() else {
             return Ok(None);
         };
-        let mut reader_guard = self.gateway.reader.clone().lock_owned().await;
-        let Some((target_epoch, vfs_arc)) = self.gateway.committed_vfs.lock().unwrap().clone()
-        else {
+        let mut reader = self.gateway.reader.clone().lock_owned().await;
+        let Some((position, vfs)) = self.gateway.committed_vfs.lock().unwrap().clone() else {
             return Ok(None);
         };
 
         self.state("Running");
         let id = self.id;
-        let settings = self.settings.clone();
-        let plans = std::mem::take(&mut self.plans);
-        let req = request.to_vec();
+        let before = std::mem::take(&mut self.session);
+        let mut session = before.clone();
+        let request = request.to_vec();
+        let cancel = self.cancel.flag.clone();
+        let slot = self.gateway.reader.clone();
+        let used = self.gateway.reader_used.clone();
 
-        let (returned_slot, outcome) = tokio::task::spawn_blocking(move || -> Result<_> {
-            let need_boot = match reader_guard.as_ref() {
-                Some((ep, b)) => *ep != target_epoch || b.pending || b.extended,
-                None => true,
-            };
-            if need_boot {
-                let vfs = vfs_arc.snapshot_clean();
-                let mut pg = snapshot_boot(vfs)?;
-                let ro = pg.exec_protocol_raw(&encode_simple_query(
-                    "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",
-                ))?;
-                ensure!(ro.ends_with(IDLE), "failed to configure read-only snapshot");
-                *reader_guard = Some((
-                    target_epoch,
-                    Backend {
-                        pg,
-                        last: 0,
-                        pending: false,
-                        extended: false,
-                    },
-                ));
-            }
-            let (_, backend) = reader_guard.as_mut().unwrap();
-            if backend
-                .prepare_for_client(id, &settings, &plans, false)
-                .is_err()
+        let result = tokio::task::spawn_blocking(move || -> Result<_> {
+            if reader
+                .as_ref()
+                .is_none_or(|(at, backend)| *at != position || backend.extended)
             {
-                *reader_guard = None;
-                return Ok((reader_guard, SnapshotOutcome::FallbackToPrimary { plans }));
+                // Free the old replica before booting the next one.
+                *reader = None;
+                *reader = Some((position, Backend::new(snapshot_boot(vfs.snapshot_clean())?)));
+                retire_reader(slot, used.clone());
             }
-            // Enforce read-only at statement level too.
-            let _ = backend.pg.exec_protocol_raw(&encode_simple_query(
-                "SET default_transaction_read_only = on",
-            ));
-
-            let mut candidate_plans = plans.clone();
-            match backend.run_batch(&req, &mut candidate_plans) {
-                Ok((resp, _)) => {
-                    if backend.pending {
-                        let _ = backend.reset("ROLLBACK");
-                        backend.pending = false;
-                    }
-                    // Transparently promote to Primary if a SQL function attempted a write (`25006`).
-                    if response_has_sqlstate(&resp, b"25006") {
-                        return Ok((reader_guard, SnapshotOutcome::FallbackToPrimary { plans }));
-                    }
-                    Ok((
-                        reader_guard,
-                        SnapshotOutcome::Executed {
-                            plans: candidate_plans,
-                            response: resp,
-                        },
-                    ))
+            *used.lock().unwrap() = std::time::Instant::now();
+            let (_, backend) = reader.as_mut().unwrap();
+            let mut run = || -> Result<Vec<u8>> {
+                backend.prepare_for_client(id, &session, true)?;
+                let response = backend.run_batch(&request, &mut session, &cancel)?;
+                if backend.pending {
+                    backend.run("ROLLBACK", b'I')?;
                 }
+                Ok(response)
+            };
+            match run() {
+                // Run it on the primary if a function attempted a write.
+                Ok(response) if has_sqlstate(&response, b"25006") => Ok(None),
+                Ok(response) => Ok(Some((session, response))),
                 Err(_) => {
-                    *reader_guard = None;
-                    Ok((reader_guard, SnapshotOutcome::FallbackToPrimary { plans }))
+                    *reader = None;
+                    Ok(None)
                 }
             }
         })
         .await??;
 
-        drop(returned_slot);
-        match outcome {
-            SnapshotOutcome::Executed {
-                plans,
-                mut response,
-            } => {
-                self.plans = plans;
+        match result {
+            Some((session, mut response)) => {
+                self.session = session;
                 self.finish_read_response(&mut response);
                 Ok(Some(response))
             }
-            SnapshotOutcome::FallbackToPrimary { plans } => {
-                self.plans = plans;
+            None => {
+                self.session = before;
                 Ok(None)
             }
         }
     }
 
     fn finish_read_response(&mut self, response: &mut Vec<u8>) {
-        let had_error = parse_backend_frames(response)
-            .iter()
-            .any(|(tag, _)| *tag == 'E');
+        let had_error = has_error(response);
         self.gateway.log(
             if had_error {
                 "SQL error"
@@ -845,69 +912,61 @@ impl Client {
     ) -> Result<Vec<u8>> {
         self.state("Running");
         let id = self.id;
-        let mut settings = self.settings.take();
-        let mut plans = std::mem::take(&mut self.plans);
+        let mut session = std::mem::take(&mut self.session);
         let recover_boot = self.gateway.recover_boot.clone();
         let can_snapshot = self.gateway.snapshot_boot.is_some();
         let committed_vfs = self.gateway.committed_vfs.clone();
-        let epoch_counter = self.gateway.epoch.clone();
+        let cancel = self.cancel.flag.clone();
 
-        let (backend, plans, settings, response) =
-            tokio::task::spawn_blocking(move || -> Result<_> {
-                let mut result = (|| -> Result<Vec<u8>> {
-                    backend.prepare_for_client(id, &settings, &plans, true)?;
+        let (backend, session, result) = tokio::task::spawn_blocking(move || -> Result<_> {
+            let mut run = || -> Result<Vec<u8>> {
+                backend.prepare_for_client(id, &session, false)?;
 
-                    // Capture a clean committed VFS snapshot right before Primary enters
-                    // an open transaction so concurrent readers never block behind this writer.
-                    if can_snapshot
-                        && !backend.pending
-                        && (promote.is_some() || starts_tx)
-                        && committed_vfs.lock().unwrap().is_none()
-                    {
+                // Capture a clean committed VFS snapshot right before Primary enters
+                // an open transaction so concurrent readers never block behind this writer.
+                if !backend.pending {
+                    *committed_vfs.lock().unwrap() = None;
+                    if can_snapshot && (promote.is_some() || starts_tx) {
                         let snap = backend.pg.snapshot_committed_vfs()?;
-                        let ep = epoch_counter.load(Ordering::SeqCst);
-                        *committed_vfs.lock().unwrap() = Some((ep, Arc::new(snap)));
+                        let position = backend.pg.wal_position();
+                        *committed_vfs.lock().unwrap() = Some((position, Arc::new(snap)));
                     }
-
-                    if let Some((begin_sql, local_settings)) = &promote {
-                        backend.begin_tx(begin_sql)?;
-                        for local_sql in local_settings {
-                            backend.exec_in_tx(local_sql)?;
-                        }
-                    }
-
-                    let (response, was_pending) = backend.run_batch(&request, &mut plans)?;
-
-                    if !backend.pending && !backend.extended {
-                        *committed_vfs.lock().unwrap() = None;
-                        epoch_counter.fetch_add(1, Ordering::SeqCst);
-                        if was_pending
-                            || [b"SET\0".as_slice(), b"RESET\0", b"DISCARD ALL\0"]
-                                .iter()
-                                .any(|tag| response.windows(tag.len()).any(|w| w == *tag))
-                        {
-                            settings = backend.capture_settings()?;
-                        }
-                    }
-                    Ok(response)
-                })();
-
-                if result.is_err()
-                    && let Some(boot) = recover_boot
-                {
-                    epoch_counter.fetch_add(1, Ordering::SeqCst);
-                    result = backend.try_recover(&boot, &committed_vfs);
                 }
 
-                let response = result?;
-                Ok((backend, plans, settings, response))
-            })
-            .await??;
+                if let Some((begin_sql, local_settings)) = &promote {
+                    backend.run(begin_sql, b'T')?;
+                    for local_sql in local_settings {
+                        backend.run(local_sql, b'T')?;
+                    }
+                }
 
-        self.settings = settings;
-        let had_error = parse_backend_frames(&response)
-            .iter()
-            .any(|(tag, _)| *tag == 'E');
+                let response = backend.run_batch(&request, &mut session, &cancel)?;
+                if !backend.pending && !backend.extended {
+                    *committed_vfs.lock().unwrap() = None;
+                    if session.dirty {
+                        backend.capture(&mut session)?;
+                    }
+                }
+                Ok(response)
+            };
+            let result = match (run(), recover_boot) {
+                (Err(error), Some(boot)) => {
+                    eprintln!("pogdb: engine error, restarting: {error:#}");
+                    *committed_vfs.lock().unwrap() = None;
+                    backend.recover(|| boot())?;
+                    None
+                }
+                (result, _) => Some(result?),
+            };
+            Ok((backend, session, result))
+        })
+        .await??;
+
+        self.session = session;
+        let Some(response) = result else {
+            return Ok(self.close_after_restart());
+        };
+        let had_error = has_error(&response);
         if !had_error {
             let now_ms = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -930,7 +989,6 @@ impl Client {
             },
             id,
         );
-        self.plans = plans;
         self.state(if backend.extended {
             "Extended query"
         } else if response.ends_with(b"Z\0\0\0\x05E") {
@@ -956,198 +1014,36 @@ enum LocalOrSession {
     Session(Option<u64>),
 }
 
-impl Backend {
-    fn prepare_for_client(
-        &mut self,
-        id: usize,
-        settings: &Option<String>,
-        plans: &HashMap<Vec<u8>, Vec<u8>>,
-        reset_read_write: bool,
-    ) -> Result<()> {
-        if self.last != id {
-            if self.last != 0 {
-                if self.extended {
-                    self.pg.exec_protocol_raw(SYNC)?;
-                    self.extended = false;
-                }
-                if self.pending {
-                    self.reset("ROLLBACK")?;
-                    self.pending = false;
-                }
-                if reset_read_write {
-                    self.reset("DISCARD ALL")?;
-                } else {
-                    let _ = self.reset("DEALLOCATE ALL");
-                }
+/// Drop the read replica once it has been idle for a while.
+fn retire_reader(
+    slot: Arc<Mutex<Option<(u64, Backend)>>>,
+    used: Arc<std::sync::Mutex<std::time::Instant>>,
+) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(READER_IDLE).await;
+            let mut reader = slot.lock().await;
+            if reader.is_none() {
+                break;
             }
-            if let Some(restore) = settings {
-                self.reset(restore)?;
-            }
-            for packet in plans.values() {
-                let mut parse = packet.clone();
-                parse.extend_from_slice(SYNC);
-                let result = self.pg.exec_protocol_raw(&parse)?;
-                ensure!(
-                    result.starts_with(b"1") && result.ends_with(IDLE),
-                    "cannot restore prepared statement"
-                );
-            }
-            self.last = id;
-        }
-        Ok(())
-    }
-
-    fn begin_tx(&mut self, begin_sql: &str) -> Result<()> {
-        let out = self.pg.exec_protocol_raw(&encode_simple_query(begin_sql))?;
-        ensure!(
-            out.ends_with(IN_TX) && !parse_backend_frames(&out).iter().any(|(t, _)| *t == 'E'),
-            "failed to begin transaction on primary"
-        );
-        self.pending = true;
-        Ok(())
-    }
-
-    fn exec_in_tx(&mut self, sql: &str) -> Result<()> {
-        let out = self.pg.exec_protocol_raw(&encode_simple_query(sql))?;
-        ensure!(
-            out.ends_with(IN_TX) && !parse_backend_frames(&out).iter().any(|(t, _)| *t == 'E'),
-            "failed to replay SET LOCAL on primary"
-        );
-        Ok(())
-    }
-
-    fn run_batch(
-        &mut self,
-        request: &[u8],
-        plans: &mut HashMap<Vec<u8>, Vec<u8>>,
-    ) -> Result<(Vec<u8>, bool)> {
-        let was_pending = self.pending;
-        self.pending = true;
-        let mut changes = Vec::new();
-        let mut rest = request;
-        while !rest.is_empty() {
-            ensure!(rest.len() >= 5, "short frame");
-            let n = u32::from_be_bytes(rest[1..5].try_into()?) as usize;
-            ensure!(n >= 4 && n < rest.len(), "invalid frame");
-            let (frame, next) = rest.split_at(n + 1);
-            rest = next;
-            self.extended = !matches!(frame[0], b'Q' | b'S' | b'c' | b'f' | b'd');
-            let name = match frame[0] {
-                b'P' => &frame[5..],
-                b'C' if frame.get(5) == Some(&b'S') => &frame[6..],
-                _ => continue,
-            };
-            let name = name.split(|c| *c == 0).next().unwrap_or_default();
-            changes.push((frame, name));
-        }
-        let mut response = self.pg.exec_protocol_raw(request)?;
-        self.pending = !response.ends_with(IDLE);
-        if !changes.is_empty() {
-            let mut changes = changes.into_iter();
-            for (tag, _) in parse_backend_frames(&response) {
-                if tag == 'E' {
-                    break;
-                }
-                if !matches!(tag, '1' | '3') {
-                    continue;
-                }
-                if let Some((frame, name)) = changes.next() {
-                    if name.is_empty() {
-                        continue;
-                    }
-                    if frame[0] == b'P' {
-                        plans.insert(name.to_vec(), frame.to_vec());
-                        ensure!(
-                            plans.len() <= 1024
-                                && plans.values().map(Vec::len).sum::<usize>() <= 16 * 1024 * 1024,
-                            "prepared statement limit"
-                        );
-                    } else {
-                        plans.remove(name);
-                    }
-                }
+            if used.lock().unwrap().elapsed() >= READER_IDLE {
+                *reader = None;
+                break;
             }
         }
-        // PGlite emits a synthetic ReadyForQuery even for Flush.
-        if self.extended
-            && response.len() >= 6
-            && &response[response.len() - 6..response.len() - 1] == b"Z\0\0\0\x05"
-        {
-            response.truncate(response.len() - 6);
-        }
-        Ok((response, was_pending))
-    }
-
-    fn try_recover(
-        &mut self,
-        boot: &ShadowBoot,
-        committed_vfs: &Arc<std::sync::Mutex<Option<(u64, Arc<MemVfs>)>>>,
-    ) -> Result<Vec<u8>> {
-        self.pg.release_storage();
-        *committed_vfs.lock().unwrap() = None;
-        let fresh = boot()?;
-        self.pg = fresh;
-        self.last = 0;
-        self.pending = false;
-        self.extended = false;
-        let msg = "SFATAL\0C57P01\0Mconnection terminated after backend error; backend restarted automatically\0\0";
-        let mut out = Vec::with_capacity(5 + msg.len());
-        out.push(b'E');
-        out.extend_from_slice(&((4 + msg.len()) as u32).to_be_bytes());
-        out.extend_from_slice(msg.as_bytes());
-        Ok(out)
-    }
-
-    fn reset(&mut self, sql: &str) -> Result<()> {
-        let out = self.pg.exec_protocol_raw(&encode_simple_query(sql))?;
-        ensure!(
-            out.ends_with(IDLE) && !parse_backend_frames(&out).iter().any(|(t, _)| *t == 'E'),
-            "session cleanup failed"
-        );
-        Ok(())
-    }
-
-    // Preserve common session settings without replaying client-supplied SQL.
-    // Encode values before moving them across connection boundaries.
-    fn capture_settings(&mut self) -> Result<Option<String>> {
-        let sql = "SELECT name, pg_catalog.encode(pg_catalog.convert_to(setting,'UTF8'),'hex') FROM pg_catalog.pg_settings WHERE source='session' AND name IN ('search_path','TimeZone','application_name','DateStyle','statement_timeout','lock_timeout')";
-        let reply = self.pg.exec_protocol_raw(&encode_simple_query(sql))?;
-        let mut restore = String::new();
-        for (tag, bytes) in parse_backend_frames(&reply) {
-            ensure!(tag != 'E', "cannot read session settings");
-            if tag != 'D' {
-                continue;
-            }
-            let mut rest = &bytes[2..];
-            let mut field = || -> Result<&str> {
-                let len = u32::from_be_bytes(rest[..4].try_into()?) as usize;
-                let value = std::str::from_utf8(&rest[4..4 + len])?;
-                rest = &rest[4 + len..];
-                Ok(value)
-            };
-            let name = field()?;
-            let value = field()?;
-            ensure!(
-                name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-                    && value.bytes().all(|c| c.is_ascii_hexdigit()),
-                "invalid setting"
-            );
-            restore.push_str(&format!(
-                "SELECT pg_catalog.set_config('{name}',pg_catalog.convert_from(pg_catalog.decode('{value}','hex'),'UTF8'),false);"
-            ));
-        }
-        Ok((!restore.is_empty()).then_some(restore))
-    }
+    });
 }
 
+/// Only plain READ COMMITTED can be delayed. Other modes promise a stable
+/// snapshot or special checks from the first statement on.
 fn is_safe_virtual_begin(sql: &str) -> bool {
     let words: Vec<String> = sql
-        .split_whitespace()
-        .map(|w| w.trim_matches(',').to_ascii_uppercase())
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|w| !w.is_empty())
+        .map(str::to_ascii_uppercase)
         .collect();
-    match words.as_slice() {
-        [] => false,
-        [first, rest @ ..] if first == "BEGIN" || first == "START" => rest.iter().all(|w| {
+    matches!(words.first().map(String::as_str), Some("BEGIN" | "START"))
+        && words[1..].iter().all(|w| {
             matches!(
                 w.as_str(),
                 "WORK"
@@ -1156,43 +1052,28 @@ fn is_safe_virtual_begin(sql: &str) -> bool {
                     | "LEVEL"
                     | "READ"
                     | "COMMITTED"
-                    | "REPEATABLE"
-                    | "SERIALIZABLE"
                     | "UNCOMMITTED"
                     | "WRITE"
-                    | "ONLY"
-                    | "DEFERRABLE"
-                    | "NOT"
             )
-        }),
-        _ => false,
-    }
+        })
 }
 
 fn synthesize_utility_response(
     request: &[u8],
-    plans: &mut HashMap<Vec<u8>, Vec<u8>>,
+    plans: &mut Plans,
     cmd_tag: &str,
     rfq_status: u8,
 ) -> Result<Vec<u8>> {
     let mut out = Vec::with_capacity(64);
-    let mut rest = request;
-    while !rest.is_empty() {
-        ensure!(rest.len() >= 5, "short frame");
-        let n = u32::from_be_bytes(rest[1..5].try_into()?) as usize;
-        ensure!(n >= 4 && n < rest.len(), "invalid frame");
-        let (frame, next) = rest.split_at(n + 1);
-        rest = next;
+    for frame in split_frames(request)? {
         match frame[0] {
             b'Q' => {
                 push_command_complete(&mut out, cmd_tag);
                 push_rfq(&mut out, rfq_status);
             }
             b'P' => {
-                let name = frame[5..].split(|b| *b == 0).next().unwrap_or_default();
-                if !name.is_empty() {
-                    plans.insert(name.to_vec(), frame.to_vec());
-                }
+                let name = statement_name(frame).unwrap_or_default();
+                plans.insert(name.to_vec(), frame.to_vec());
                 out.extend_from_slice(b"1\0\0\0\x04");
             }
             b'B' => {
@@ -1208,11 +1089,8 @@ fn synthesize_utility_response(
                 push_command_complete(&mut out, cmd_tag);
             }
             b'C' => {
-                if frame.get(5) == Some(&b'S') {
-                    let name = frame[6..].split(|b| *b == 0).next().unwrap_or_default();
-                    if !name.is_empty() {
-                        plans.remove(name);
-                    }
+                if let Some(name) = statement_name(frame) {
+                    plans.remove(name);
                 }
                 out.extend_from_slice(b"3\0\0\0\x04");
             }
@@ -1243,31 +1121,4 @@ fn rewrite_rfq(response: &mut [u8], status: u8) {
     if len >= 6 && &response[len - 6..len - 1] == b"Z\0\0\0\x05" {
         response[len - 1] = status;
     }
-}
-
-fn build_error_and_rfq(code: &str, message: &str, rfq_status: u8) -> Vec<u8> {
-    let mut body = Vec::new();
-    body.extend_from_slice(b"SERROR\0VERROR\0C");
-    body.extend_from_slice(code.as_bytes());
-    body.push(0);
-    body.push(b'M');
-    body.extend_from_slice(message.as_bytes());
-    body.extend_from_slice(b"\0\0");
-
-    let mut out = Vec::with_capacity(5 + body.len() + 6);
-    out.push(b'E');
-    out.extend_from_slice(&((4 + body.len()) as u32).to_be_bytes());
-    out.extend_from_slice(&body);
-    push_rfq(&mut out, rfq_status);
-    out
-}
-
-fn response_has_sqlstate(response: &[u8], code5: &[u8; 5]) -> bool {
-    let mut needle = [0u8; 7];
-    needle[0] = b'C';
-    needle[1..6].copy_from_slice(code5);
-    needle[6] = 0;
-    parse_backend_frames(response)
-        .iter()
-        .any(|(tag, bytes)| *tag == 'E' && bytes.windows(7).any(|w| w == needle))
 }

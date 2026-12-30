@@ -65,30 +65,55 @@ pub fn list_clusters(root: &Path) -> Result<Vec<String>> {
     Ok(items)
 }
 
-/// Atomically copy `src/cluster.zst` into a newly created `dst/cluster.zst`.
+/// Identity of an image file. It changes when the database compacts its log.
+fn image_id(file: &Path) -> Result<(u64, std::time::SystemTime)> {
+    let meta = fs::metadata(file)?;
+    Ok((meta.len(), meta.modified()?))
+}
+
+/// Copy the last committed state of `src` into a new directory `dst`. Works
+/// while the database is running.
 pub fn copy_cluster(src: &Path, dst: &Path) -> Result<()> {
-    let src_file = src.join("cluster.zst");
-    ensure!(src_file.is_file(), "Missing cluster file at {}", src_file.display());
+    let image = src.join("cluster.zst");
+    let log = src.join("changes.log");
+    ensure!(image.is_file(), "Missing cluster file at {}", image.display());
     if let Some(parent) = dst.parent() {
         fs::create_dir_all(parent)?;
     }
     fs::create_dir(dst).context("Name already exists or cannot create directory")?;
-    let tmp = dst.join("cluster.tmp");
-    if let Err(err) = fs::copy(&src_file, &tmp).and_then(|_| {
-        fs::File::options().write(true).open(&tmp)?.sync_all()?;
-        fs::rename(&tmp, dst.join("cluster.zst"))
-    }) {
+    let copy = |from: &Path, to: &Path| -> Result<()> {
+        fs::copy(from, to)?;
+        fs::File::options().write(true).open(to)?.sync_all()?;
+        Ok(())
+    };
+    let run = || -> Result<()> {
+        let tmp = dst.join("cluster.tmp");
+        for _ in 0..20 {
+            // The log belongs to one image. Start over if that image was
+            // replaced meanwhile. A torn log tail is ignored when opened.
+            let before = image_id(&image)?;
+            copy(&image, &tmp)?;
+            if log.try_exists()? {
+                copy(&log, &dst.join("changes.log"))?;
+            }
+            if image_id(&image)? == before {
+                return Ok(fs::rename(&tmp, dst.join("cluster.zst"))?);
+            }
+        }
+        bail!("The database is too busy to copy. Try again")
+    };
+    run().inspect_err(|_| {
         let _ = fs::remove_dir_all(dst);
-        return Err(err.into());
-    }
-    Ok(())
+    })
 }
 
-/// Return the byte size of `dir/cluster.zst`, or 0 if absent.
+/// Return the size on disk of the database in `dir`, or 0 if absent.
 pub fn cluster_bytes(dir: &Path) -> u64 {
-    fs::metadata(dir.join("cluster.zst"))
-        .map(|m| m.len())
-        .unwrap_or(0)
+    ["cluster.zst", "changes.log"]
+        .iter()
+        .filter_map(|name| fs::metadata(dir.join(name)).ok())
+        .map(|meta| meta.len())
+        .sum()
 }
 
 /// Remove a workspace directory safely. Refuses to delete `"default"`.

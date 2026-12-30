@@ -18,7 +18,7 @@ fn agent(timeout_secs: u64) -> ureq::Agent {
         .build()
 }
 
-fn api_get(config: &Config, path: &str) -> Result<Option<Value>> {
+pub(super) fn api_get(config: &Config, path: &str) -> Result<Option<Value>> {
     let url = format!("http://127.0.0.1:{}/api/{path}", config.server.ui_port);
     match agent(3).get(&url).call() {
         Ok(resp) => Ok(Some(serde_json::from_str(&resp.into_string()?)?)),
@@ -45,7 +45,7 @@ fn api_post(config: &Config, path: &str, body: &Value, timeout_secs: u64) -> Res
     }
 }
 
-fn require_daemon(config: &Config, path: &str, body: &Value, timeout_secs: u64) -> Result<Value> {
+pub(super) fn require_daemon(config: &Config, path: &str, body: &Value, timeout_secs: u64) -> Result<Value> {
     api_post(config, path, body, timeout_secs)?
         .context("pogdb is not running. Start it with `pogdb` or `pogdb up`.")
 }

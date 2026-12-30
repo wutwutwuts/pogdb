@@ -44,6 +44,22 @@ async function exercise(base){
    return r.json()
  }
  const sql=async sql=>(await post('query',{sql})).rows
+ const batch=await post('query',{multiple:true,sql:'select 42 as a;select generate_series(1,501) as b;select 1 where false'})
+ assert.deepEqual(batch.results[0].rows,[['42']])
+ assert.equal(batch.results[1].rows.length,500)
+ assert.equal(batch.results[1].total,501)
+ assert.equal(batch.results[2].total,0)
+ const large=await post('query',{multiple:true,rowLimit:10000,sql:'select generate_series(1,10001)'})
+ assert.equal(large.results[0].total,10001)
+ assert.equal(large.results[0].rows.length,10000)
+ const runId=require('node:crypto').randomUUID()
+ const running=post('query',{multiple:true,runId,sql:'select pg_sleep(10)'}).catch(e=>e)
+ await delay(400)
+ const cancelled=await fetch(base+'query',{method:'POST',headers:{'Content-Type':'application/json','X-Pogdb-Local':'1'},body:JSON.stringify({runId,cancel:true})})
+ assert.equal(cancelled.status,204)
+ assert.match((await running).message,/57014/)
+ assert.deepEqual(await sql('select 42'),[['42']])
+ console.log('PASS multi-statement results, row limit and cancellation')
  const manage=(action,name)=>post('manage',{action,name})
  await assert.rejects(manage('branch','../escape'))
  await sql("create table example (id int primary key, data text); insert into example values (1,'first')")
@@ -66,9 +82,13 @@ async function exercise(base){
  assert.ok((await manage('logs')).length)
  console.log('PASS workspaces and logs')
  console.log(await sql('select name from pg_available_extensions limit 8'))
- for(const ext of ['citext','pg_trgm','fuzzystrmatch','hstore']){
- try{await sql('create extension '+ext); console.log('installed',ext); await sql('drop extension '+ext)}catch(e){console.error(e.message)}
- }
+ const available=await sql("select name from pg_available_extensions where name <> 'plpgsql' order by name")
+ assert.ok(available.length>=25)
+ for(const [name] of available)await sql('create extension if not exists "' +name.replaceAll('"','""')+'"')
+ await sql("create index sample_bloom on example using bloom (id);select * from example tablesample system_rows(1);select * from example tablesample system_time(1)")
+ await sql("select * from pg_visibility_map('example');select * from pg_freespace('example')")
+ await sql("select ts_lexize('intdict','1234'),ts_lexize('xsyn','word'),'1 .. 2'::seg,'9780306406157'::isbn13,42::lo")
+ console.log('PASS extension installs and smoke queries',available.length)
  console.log(await sql('select ctid::text,xmin::text,* from only public.example order by ctid limit 100'))
  console.log(await sql("select column_name from information_schema.columns where table_name='example'"))
 

@@ -5,6 +5,8 @@ use clap::{Parser, Subcommand};
 use pogdb_core::{Config, PogdbPaths};
 
 mod commands;
+mod engines;
+mod launcher;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -173,7 +175,12 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     #[cfg(windows)]
     let launch = cli.command.is_none();
-    let result = run(cli);
+    // The engine recurses deeper than the default main thread stack allows.
+    let result = std::thread::Builder::new()
+        .stack_size(pogdb_runtime::ENGINE_THREAD_STACK)
+        .spawn(move || run(cli))?
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
     #[cfg(windows)]
     if launch && let Err(error) = &result {
         use std::io::IsTerminal;
@@ -201,6 +208,7 @@ fn run(cli: Cli) -> Result<()> {
         PogdbPaths::discover()?
     };
 
+    let interactive = cli.command.is_none();
     match cli.command.unwrap_or(Command::Up {
         warm: false,
         ephemeral: false,
@@ -208,7 +216,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Doctor { json, extract } => doctor(&paths, json, extract),
         Command::Config { command } => config(&paths, command),
 
-        Command::Up { ephemeral, .. } => up(&paths, ephemeral),
+        Command::Up { ephemeral, .. } => up(&paths, ephemeral, interactive),
         Command::Down => {
             println!("{}", dim("Stop the running pogdb window or press Ctrl+C in the terminal that started it."));
             Ok(())
@@ -302,7 +310,7 @@ fn print_kv(label: &str, value: &str) {
     println!("  {}  {value}", dim(&format!("{label:<10}")));
 }
 
-fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
+fn up(paths: &PogdbPaths, ephemeral: bool, interactive: bool) -> Result<()> {
     use std::sync::Arc;
     use std::time::Instant;
 
@@ -340,101 +348,39 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
     let mut vfs = pogdb_vfs::MemVfs::new();
     vfs.load_pglite_data_file(&dir.join("pglite.data"))?;
     mount_extensions(&mut vfs, &dir)?;
-    // Project engines share immutable extension files. Capture before loading PGDATA.
-    let template = Arc::new(vfs.snapshot_clean());
-    let workspace = paths.workspaces_dir().join("default");
-    let storage = if ephemeral {
-        None
-    } else {
-        Some(pogdb_vfs::Storage::open(&workspace)?)
-    };
-    let restored = match &storage {
-        Some(storage) => storage.load(&mut vfs)?,
-        None => false,
-    };
-    if !restored {
-        vfs = pogdb_runtime::engine::run_initdb(&engine, &initdb_mod, &pglite_mod, vfs)?.0;
-        if let Some(storage) = &storage {
-            storage.save(&vfs)?;
-        }
-    }
-    let mut session = pogdb_runtime::engine::PGliteSession::boot(&engine, &pglite_mod, vfs)?;
-    if let Some(storage) = storage {
-        session.attach_storage(storage);
-    }
-    let shadow_engine = engine.clone();
-    let shadow_initdb = initdb_mod.clone();
-    let shadow_pglite = pglite_mod.clone();
-    let shadow_template = template.clone();
-    let recover_engine = engine.clone();
-    let recover_initdb = initdb_mod.clone();
-    let recover_pglite = pglite_mod.clone();
-    let recover_template = template.clone();
-    let recover_workspace = workspace.clone();
-    let snap_engine = engine.clone();
-    let snap_pglite = pglite_mod.clone();
-    let boot: pogdb_proxy::WorkspaceBoot = Arc::new(move |path, restore| {
-        let storage = pogdb_vfs::Storage::open(path)?;
-        let mut vfs = template.snapshot_clean();
-        if !storage.load(&mut vfs)? {
-            anyhow::ensure!(!restore, "Missing snapshot");
-            vfs = pogdb_runtime::engine::run_initdb(&engine, &initdb_mod, &pglite_mod, vfs)?.0;
-            storage.save(&vfs)?;
-        }
-        let mut next = pogdb_runtime::engine::PGliteSession::boot(&engine, &pglite_mod, vfs)?;
-        if !restore {
-            next.attach_storage(storage);
-        }
-        Ok(next)
+    let loader = Arc::new(engines::Loader {
+        engine,
+        initdb: initdb_mod,
+        pglite: pglite_mod,
+        // Project engines share immutable extension files.
+        template: vfs.snapshot_clean(),
     });
+    drop(vfs);
+
+    let workspace = paths.workspaces_dir().join("default");
+    let session = if ephemeral {
+        loader.fresh()?
+    } else {
+        loader.open(&workspace, false)?
+    };
+    let (snapshots, shadows, recovery, projects) =
+        (loader.clone(), loader.clone(), loader.clone(), loader);
+    let boot: pogdb_proxy::WorkspaceBoot =
+        Arc::new(move |path, restore| projects.open(path, restore));
+    let recover_workspace = workspace.clone();
     let session = pogdb_proxy::Gateway::new(session)
-        .with_snapshot_boot(Arc::new(move |vfs| {
-            pogdb_runtime::engine::PGliteSession::boot(&snap_engine, &snap_pglite, vfs)
-        }))
-        .with_shadow_boot(Arc::new(move || {
-            let vfs = shadow_template.snapshot_clean();
-            let vfs = pogdb_runtime::engine::run_initdb(
-                &shadow_engine,
-                &shadow_initdb,
-                &shadow_pglite,
-                vfs,
-            )?
-            .0;
-            pogdb_runtime::engine::PGliteSession::boot(&shadow_engine, &shadow_pglite, vfs)
-        }))
+        .with_snapshot_boot(Arc::new(move |vfs| snapshots.boot(vfs)))
+        .with_shadow_boot(Arc::new(move || shadows.fresh()))
         .with_recover_boot(Arc::new(move || {
-            let mut vfs = recover_template.snapshot_clean();
             if ephemeral {
-                let vfs = pogdb_runtime::engine::run_initdb(
-                    &recover_engine,
-                    &recover_initdb,
-                    &recover_pglite,
-                    vfs,
-                )?
-                .0;
-                pogdb_runtime::engine::PGliteSession::boot(&recover_engine, &recover_pglite, vfs)
+                recovery.fresh()
             } else {
-                let storage = pogdb_vfs::Storage::open(&recover_workspace)?;
-                if !storage.load(&mut vfs)? {
-                    vfs = pogdb_runtime::engine::run_initdb(
-                        &recover_engine,
-                        &recover_initdb,
-                        &recover_pglite,
-                        vfs,
-                    )?
-                    .0;
-                    storage.save(&vfs)?;
-                }
-                let mut next = pogdb_runtime::engine::PGliteSession::boot(
-                    &recover_engine,
-                    &recover_pglite,
-                    vfs,
-                )?;
-                next.attach_storage(storage);
-                Ok(next)
+                recovery.open(&recover_workspace, false)
             }
         }));
-    let session = Arc::new(if ephemeral { session } else {
+    let session = Arc::new(if ephemeral {
+        session
+    } else {
         session.with_catalog(paths.workspaces_dir(), boot.clone())
     });
 
@@ -444,6 +390,7 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
         .unwrap_or("localhost")
         .to_owned();
     let boot_ms = t0.elapsed().as_millis();
+    let menu = interactive.then(|| (config.clone(), paths.clone()));
     let mut web_state = pogdb_web::WebState::new(
         config.server.ui_host.clone(),
         config.server.ui_port,
@@ -453,6 +400,7 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
+        .thread_stack_size(pogdb_runtime::ENGINE_THREAD_STACK)
         .build()?;
 
     web_state.admin = Some(Arc::new(tokio::sync::Mutex::new(pogdb_web::Admin::new(
@@ -498,6 +446,9 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
                     "{}",
                     dim("Local dev mode (no auth on loopback). Ctrl+C to stop.")
                 );
+                if let Some((config, paths)) = menu {
+                    std::thread::spawn(move || launcher::run(config, paths));
+                }
             },
             async move {
                 let _ = stopped.await;
@@ -505,6 +456,7 @@ fn up(paths: &PogdbPaths, ephemeral: bool) -> Result<()> {
         );
         tokio::pin!(studio);
         tokio::select! {
+            biased;
             result = gateway => result?,
             result = &mut studio => return result,
         }
