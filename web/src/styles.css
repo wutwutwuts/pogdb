@@ -3,7 +3,7 @@
 /*
  * pogdb Studio design tokens.
  * Style sheet: light "instrument paper" (cool neutral), ink text,
- * one accent sampled from the pogdb mark (#175cad). Hairlines for structure,
+ * one pine green accent (#08634e). Hairlines for structure,
  * 6px controls / 10px surfaces, flat depth (no shadows on content; modals only).
  */
 @theme {
@@ -18,9 +18,9 @@
   --color-ink-3: #586577;
   --color-line: #dce1e7;
   --color-line-2: #c7cfda;
-  --color-accent: #175cad;
-  --color-accent-strong: #134887;
-  --color-accent-soft: #e4efff;
+  --color-accent: #08634e;
+  --color-accent-strong: #064c3c;
+  --color-accent-soft: #e8f6ef;
   --color-ok: #17694a;
   --color-ok-soft: #e4f2ea;
   --color-warn: #855710;

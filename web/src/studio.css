@@ -176,6 +176,10 @@
   font-size: 13px;
   min-width: 0;
 }
+.console.studio select {
+  height: 34px;
+  padding-block: 0;
+}
 .studio .rowtitle {
   justify-content: space-between;
   flex-wrap: wrap;

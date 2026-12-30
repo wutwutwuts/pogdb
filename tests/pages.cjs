@@ -83,6 +83,14 @@ async function browser(url) {
         await p.locator('main').waitFor();
         assert.equal(await p.locator('main [role=alert]').count(), 0, route);
         assert.ok(await p.locator('main').evaluate((m) => m.scrollWidth <= m.clientWidth + 1), route);
+        const clipped = await p.locator('main select:visible').evaluateAll((all) =>
+          all.some((e) => {
+            const s = getComputedStyle(e);
+            const room = e.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+            return room < parseFloat(s.fontSize) * 1.15;
+          }),
+        );
+        assert.ok(!clipped, route + ' has a clipped select');
         if (route === 'diagram') await p.locator('.relationship .linked').first().waitFor();
         await p.screenshot({ path: 'target/pages-' + width + route + '.png' });
       }
